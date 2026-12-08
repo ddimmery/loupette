@@ -1,0 +1,175 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Loupette">
+  <div id="app" hidden>
+    <div class="head">
+      <h1 id="title"></h1>
+      <div class="head__actions">
+        <button id="copy" class="button button--quiet" type="button">Copy link</button>
+      </div>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite">
+      <span id="status-text">Loading model…</span>
+      <div id="meter" class="meter" hidden><div id="meter-fill"></div></div>
+    </div>
+
+    <form id="form">
+      <label for="text" class="visually-hidden">Text</label>
+      <textarea id="text" placeholder="Enter text to classify" autofocus></textarea>
+      <div class="actions">
+        <button id="submit" class="button" type="submit" disabled>Classify</button>
+        <kbd id="shortcut"></kbd>
+      </div>
+    </form>
+
+    <ol id="results" class="results" aria-label="Results" hidden></ol>
+  </div>
+
+  <div id="empty" class="empty" hidden>
+    <h1>No model in this link.</h1>
+    <p><a href="/">Open a model</a></p>
+  </div>
+
+  <a id="edit" slot="header" class="header-link" hidden>Settings</a>
+</Base>
+
+<script>
+  import { displayName, fromFragment, runUrl, toFragment } from '../lib/config';
+  import { addRecent } from '../lib/recent';
+  import { Classifier } from '../lib/classifier';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const config = fromFragment(location.hash);
+  addEventListener('hashchange', () => location.reload());
+
+  if (!config) {
+    $('empty').hidden = false;
+  } else {
+    const name = displayName(config);
+    document.title = `${name} · Loupette`;
+    $('title').textContent = name;
+    $('app').hidden = false;
+    const edit = $<HTMLAnchorElement>('edit');
+    edit.href = `/#${toFragment(config)}`;
+    edit.hidden = false;
+    addRecent(config);
+
+    const statusText = $('status-text');
+    const meter = $('meter');
+    const fill = $('meter-fill');
+    const submit = $<HTMLButtonElement>('submit');
+    const text = $<HTMLTextAreaElement>('text');
+    const results = $<HTMLOListElement>('results');
+    const status = $('status');
+
+    $('shortcut').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl Enter';
+
+    const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
+    let ready = false;
+
+    const classifier = new Classifier(config, {
+      onProgress(stage, loaded, total) {
+        if (!total) return;
+        meter.hidden = false;
+        fill.style.width = `${(100 * loaded) / total}%`;
+        const what = stage === 'runtime' ? 'Loading runtime' : 'Downloading model';
+        statusText.textContent = `${what}… ${mb(loaded)} / ${mb(total)} MB`;
+      },
+      onReady(device) {
+        ready = true;
+        meter.hidden = true;
+        status.dataset.state = 'ready';
+        statusText.textContent = `Ready · ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}`;
+        submit.disabled = !text.value.trim();
+      },
+      onError(message) {
+        meter.hidden = true;
+        status.dataset.state = 'error';
+        statusText.textContent = message;
+      },
+    });
+
+    text.addEventListener('input', () => (submit.disabled = !ready || !text.value.trim()));
+    text.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        $<HTMLFormElement>('form').requestSubmit();
+      }
+    });
+
+    let latest = 0;
+    $<HTMLFormElement>('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = text.value.trim();
+      if (!ready || !input) return;
+      const run = ++latest;
+      submit.disabled = true;
+      results.setAttribute('aria-busy', 'true');
+      try {
+        const scores = await classifier.classify(input);
+        if (run !== latest) return;
+        results.replaceChildren(
+          ...scores.map(({ label, score }) => {
+            const li = document.createElement('li');
+            const pct = (score * 100).toFixed(1);
+            li.innerHTML = `<span class="results__label"></span><span class="results__bar"><span></span></span><span class="results__score">${pct}%</span>`;
+            li.querySelector('.results__label')!.textContent = label;
+            (li.querySelector('.results__bar span') as HTMLElement).style.width = `${score * 100}%`;
+            return li;
+          }),
+        );
+        results.hidden = false;
+      } catch (err) {
+        status.dataset.state = 'error';
+        statusText.textContent = err instanceof Error ? err.message : String(err);
+      } finally {
+        results.removeAttribute('aria-busy');
+        submit.disabled = !text.value.trim();
+      }
+    });
+
+    const copy = $<HTMLButtonElement>('copy');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(runUrl(config));
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Copy failed';
+      }
+      setTimeout(() => (copy.textContent = 'Copy link'), 1600);
+    });
+  }
+</script>
+
+<style>
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 2.5rem; }
+  #title { overflow-wrap: anywhere; }
+
+  .status { margin: 0.4rem 0 1.25rem; font-size: var(--step--1); color: var(--ink-muted); }
+  .status[data-state='error'] { color: var(--accent); }
+  .meter { margin-top: 0.5rem; height: 3px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  #meter-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+
+  .results { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+  .results[aria-busy='true'] { opacity: 0.5; }
+  .results :global(li) {
+    display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 4rem; align-items: center; gap: 1rem;
+  }
+  .results :global(.results__label) { font-weight: 700; overflow-wrap: anywhere; }
+  .results :global(.results__bar) { height: 0.5rem; background: var(--paper-raised); border-radius: 999px; overflow: hidden; }
+  .results :global(.results__bar span) { display: block; height: 100%; background: var(--bar); border-radius: inherit; transition: width 0.25s; }
+  .results :global(li:first-child .results__bar span) { background: var(--accent); }
+  .results :global(.results__score) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+
+  .empty { padding-block: 4rem; display: grid; gap: 0.5rem; }
+
+  .header-link { color: var(--ink-muted); text-decoration: none; font-size: var(--step--1); }
+  .header-link:hover { color: var(--ink); }
+
+  @media (max-width: 30rem) {
+    .results :global(li) { grid-template-columns: 1fr 3.5rem; }
+    .results :global(.results__bar) { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>

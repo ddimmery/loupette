@@ -1,0 +1,155 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base>
+  <section class="intro">
+    <h1>Run a text classifier in your browser.</h1>
+    <p class="muted">Your text never leaves your device.</p>
+  </section>
+
+  <form id="open" class="panel" novalidate>
+    <div class="field">
+      <label for="model">Model</label>
+      <input id="model" name="model" class="mono" type="text" required autocomplete="off" spellcheck="false"
+        placeholder="https://… or owner/name" aria-describedby="model-hint" />
+      <p id="model-hint" class="hint">
+        A folder with <code>config.json</code>, <code>tokenizer.json</code> and <code>onnx/model.onnx</code>, or a Hugging Face model ID.
+      </p>
+    </div>
+    <div class="field">
+      <label for="name">Name <span class="muted">(optional)</span></label>
+      <input id="name" name="name" type="text" autocomplete="off" />
+    </div>
+
+    <details class="options">
+      <summary>Options</summary>
+      <div class="options__grid">
+        <div class="field">
+          <label for="device">Device</label>
+          <select id="device" name="device">
+            <option value="auto">Auto</option>
+            <option value="webgpu">WebGPU</option>
+            <option value="wasm">WebAssembly</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dtype">Precision</label>
+          <select id="dtype" name="dtype">
+            <option value="auto">Auto</option>
+            <option value="fp32">fp32</option>
+            <option value="fp16">fp16</option>
+            <option value="q8">q8</option>
+            <option value="q4">q4</option>
+          </select>
+        </div>
+      </div>
+    </details>
+
+    <p id="form-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button class="button" type="submit">Open</button>
+    </div>
+  </form>
+
+  <section id="recent" class="recent" hidden>
+    <h2>Recent</h2>
+    <ul id="recent-list"></ul>
+  </section>
+
+  <template id="recent-item">
+    <li>
+      <a class="recent__link">
+        <span class="recent__name"></span>
+        <span class="recent__model mono"></span>
+      </a>
+      <button class="icon-button recent__remove" type="button">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+      </button>
+    </li>
+  </template>
+</Base>
+
+<script>
+  import { DEFAULTS, displayName, fromFragment, isValidModel, normalize, runUrl, type Config } from '../lib/config';
+  import { listRecent, removeRecent } from '../lib/recent';
+
+  const form = document.getElementById('open') as HTMLFormElement;
+  const error = document.getElementById('form-error')!;
+  const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement;
+
+  // "Edit" on the run page links here with the configuration in the fragment.
+  const prefill = fromFragment(location.hash);
+  if (prefill) {
+    field('model').value = prefill.model;
+    field('name').value = prefill.name ?? '';
+    field('device').value = prefill.device;
+    field('dtype').value = prefill.dtype;
+    if (prefill.device !== DEFAULTS.device || prefill.dtype !== DEFAULTS.dtype) {
+      form.querySelector('details')!.open = true;
+    }
+    history.replaceState(null, '', location.pathname);
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const model = field('model').value.trim();
+    if (!isValidModel(model)) {
+      error.textContent = 'Enter an http(s) URL or a Hugging Face model ID like owner/name.';
+      error.hidden = false;
+      field('model').focus();
+      return;
+    }
+    const config = normalize({
+      model,
+      name: field('name').value,
+      device: field('device').value as Config['device'],
+      dtype: field('dtype').value as Config['dtype'],
+    });
+    location.href = runUrl(config);
+  });
+  field('model').addEventListener('input', () => (error.hidden = true));
+
+  function renderRecent() {
+    const items = listRecent();
+    const section = document.getElementById('recent')!;
+    const list = document.getElementById('recent-list')!;
+    const tpl = document.getElementById('recent-item') as HTMLTemplateElement;
+    section.hidden = items.length === 0;
+    list.replaceChildren(
+      ...items.map(({ config }) => {
+        const li = tpl.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+        const a = li.querySelector('a')!;
+        a.href = runUrl(config);
+        li.querySelector('.recent__name')!.textContent = displayName(config);
+        const model = li.querySelector('.recent__model')!;
+        model.textContent = config.model;
+        model.toggleAttribute('hidden', displayName(config) === config.model);
+        const remove = li.querySelector('button')!;
+        remove.setAttribute('aria-label', `Remove ${displayName(config)} from recent`);
+        remove.title = 'Remove';
+        remove.addEventListener('click', () => {
+          removeRecent(config);
+          renderRecent();
+        });
+        return li;
+      }),
+    );
+  }
+  renderRecent();
+</script>
+
+<style>
+  .intro { padding-block: 3rem 2rem; display: grid; gap: 0.4rem; }
+  .error { margin-top: 1rem; color: var(--accent); font-size: var(--step--1); }
+
+  .recent { margin-top: 3rem; }
+  .recent ul { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--rule); }
+  .recent li { display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--rule); }
+  .recent__link {
+    flex: 1; min-width: 0; display: grid; gap: 0.1rem; padding: 0.7rem 0.5rem; margin-inline: -0.5rem 0;
+    color: var(--ink); text-decoration: none; border-radius: var(--radius);
+  }
+  .recent__link:hover { color: var(--ink); background: var(--paper-raised); }
+  .recent__name { font-weight: 700; }
+  .recent__model { color: var(--ink-muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
