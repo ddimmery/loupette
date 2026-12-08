@@ -76,7 +76,12 @@ and `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Type
 
-[Libertinus Sans](https://github.com/alerque/libertinus) (OFL 1.1), an
-Optima-inspired humanist sans, and
-[Monaspace Argon](https://github.com/githubnext/monaspace) (OFL 1.1), both
-self-hosted via Fontsource.
+[MgOpen Cosmetica](https://tracker.debian.org/pkg/fonts-mgopen), a clone of
+Optima, is used for all text. Its MgOpen license is permissive, in the style of
+the Bitstream Vera license: use, redistribution and commercial use are allowed,
+and modified glyphs must ship under another name. The files in
+`src/assets/fonts/` are the upstream TTFs (Debian `fonts-mgopen` 1.1),
+re-wrapped losslessly as woff2 with no glyph changes. The license is in
+`src/assets/fonts/LICENSE-MgOpen.txt`.
+[Monaspace Argon](https://github.com/githubnext/monaspace) (OFL 1.1, via
+Fontsource) sets model URLs.

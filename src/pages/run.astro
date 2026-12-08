@@ -81,7 +81,7 @@ import Base from '../layouts/Base.astro';
         ready = true;
         meter.hidden = true;
         status.dataset.state = 'ready';
-        statusText.textContent = `Ready · ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}`;
+        statusText.textContent = `Ready, running on ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}`;
         submit.disabled = !text.value.trim();
       },
       onError(message) {

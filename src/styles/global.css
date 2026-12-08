@@ -1,10 +1,26 @@
 /* Loupette — tokens and base styles.
-   Quiet and neutral: Libertinus Sans (OFL, Optima-inspired) for all text,
+   Quiet and neutral: MgOpen Cosmetica (an Optima clone under the permissive
+   MgOpen license, see src/assets/fonts/LICENSE-MgOpen.txt) for all text,
    Monaspace Argon for model URLs. One accent, used sparingly. Follows the
    OS light/dark setting. */
 
+@font-face {
+  font-family: 'MgOpen Cosmetica';
+  src: url('../assets/fonts/MgOpenCosmetica-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MgOpen Cosmetica';
+  src: url('../assets/fonts/MgOpenCosmetica-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --font-sans: 'Libertinus Sans', Optima, Candara, 'Gill Sans', sans-serif;
+  --font-sans: 'MgOpen Cosmetica', Optima, Candara, 'Gill Sans', sans-serif;
   --font-mono: 'Monaspace Argon', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --paper: #fcfcfd;
