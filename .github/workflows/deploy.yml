@@ -1,0 +1,43 @@
+name: Deploy
+
+# Builds the static site and publishes it to Cloudflare Pages.
+#
+# Required repository secrets:
+#   CLOUDFLARE_API_TOKEN   — API token with "Cloudflare Pages: Edit" permission.
+#   CLOUDFLARE_ACCOUNT_ID  — the account ID from the Cloudflare dashboard.
+#
+# The Pages project must already exist and be named `loupette`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Deploy to Cloudflare Pages
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=loupette

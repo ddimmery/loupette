@@ -1,0 +1,33 @@
+{
+  "name": "loupette",
+  "version": "0.1.0",
+  "description": "Run text classifiers in your browser.",
+  "scripts": {
+    "dev": "node scripts/copy-ort.mjs && astro dev",
+    "build": "node scripts/copy-ort.mjs && astro build && node scripts/build-sw.mjs",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ddimmery/loupette.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ddimmery/loupette/issues"
+  },
+  "homepage": "https://github.com/ddimmery/loupette#readme",
+  "dependencies": {
+    "@fontsource/monaspace-argon": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

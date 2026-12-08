@@ -1,0 +1,50 @@
+---
+import '@fontsource/monaspace-argon/400.css';
+import '../styles/global.css';
+import Mark from '../components/Mark.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+const {
+  title = 'Loupette',
+  description = 'Run text classifiers in your browser. Your text never leaves your device.',
+} = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131416" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="wordmark" href="/"><Mark />Loupette</a>
+        <slot name="header" />
+      </div>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <span>Runs entirely in your browser.</span>
+        <a href="https://github.com/ddimmery/loupette">Source</a>
+      </div>
+    </footer>
+    <script>
+      if ('serviceWorker' in navigator && import.meta.env.PROD) {
+        navigator.serviceWorker.register('/sw.js');
+      }
+    </script>
+  </body>
+</html>

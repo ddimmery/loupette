@@ -1,0 +1,10 @@
+{
+  "name": "Loupette",
+  "short_name": "Loupette",
+  "description": "Run text classifiers in your browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fcfcfd",
+  "theme_color": "#fcfcfd",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
