@@ -3,32 +3,20 @@
   "description": "Open AI-text detector: ModernBERT-base fine-tuned on human and AI-mirrored text. Trained on English passages of 50+ words.",
   "model": "./",
   "dtype": "fp32",
-  "head": {
-    "weights": "head.safetensors"
-  },
+  "head": "head.safetensors",
   "labels": ["Human", "AI"],
   "max_length": 512,
-  "preprocess": {
-    "normalize": "NFKC",
-    "replace": [
-      ["\\r\\n?", "\n"],
-      ["\\[([^\\]]+)\\]\\(_URL_\\d+_\\)", "$1"],
-      ["_URL_\\d+_", ""],
-      ["([a-z])\\.([A-Z][a-z])", "$1. $2"],
-      ["``|''", "\""],
-      ["[‘’]", "'"],
-      ["[“”]", "\""],
-      ["\\p{Nd}+(?:[.,]\\p{Nd}+)*", "0", "gu"],
-      ["\\n{3,}", "\n\n"]
-    ]
-  },
-  "window": {
-    "words": 300,
-    "stride": 250,
-    "min_tail": 80,
-    "aggregate": "kth",
-    "k": 2
-  },
+  "preprocess": [
+    "nfkc",
+    "newlines",
+    ["\\[([^\\]]+)\\]\\(_URL_\\d+_\\)", "$1"],
+    ["_URL_\\d+_", ""],
+    ["([a-z])\\.([A-Z][a-z])", "$1. $2"],
+    "straight_quotes",
+    "mask_digits",
+    "blank_lines"
+  ],
+  "window": {"words": 300, "stride": 250, "min_tail": 80, "aggregate": "second"},
   "decision": {
     "label": "AI",
     "thresholds": {

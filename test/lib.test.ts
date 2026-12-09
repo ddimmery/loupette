@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fromFragment, toFragment } from '../src/lib/config';
 import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
-import { decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
+import { compact, decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
 import { SafetensorsFile } from '../src/lib/safetensors';
 import { plan } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
@@ -14,7 +14,7 @@ describe('manifest', () => {
     const m = parseManifest(wizard, 'https://huggingface.co/o/n/resolve/main/loupette.json');
     expect(m.model).toBe('https://huggingface.co/o/n/resolve/main/');
     expect(m.head!.weights).toBe('https://huggingface.co/o/n/resolve/main/head.safetensors');
-    expect(m.window).toEqual({ words: 300, stride: 250, min_tail: 80, aggregate: 'kth', k: 2 });
+    expect(m.window).toEqual({ words: 300, stride: 250, min_tail: 80, aggregate: 'second' });
   });
 
   it('keeps Hub IDs and defaults the model to the manifest folder', () => {
@@ -25,7 +25,16 @@ describe('manifest', () => {
   it('rejects relative paths without a base, and bad values', () => {
     expect(() => parseManifest({ model: 'o/n', head: { weights: 'head.safetensors' } })).toThrow(/relative path/);
     expect(() => parseManifest({ model: 'o/n', dtype: 'int3' })).toThrow(/dtype/);
-    expect(() => parseManifest({ model: 'o/n', preprocess: { replace: [['(', 'x']] } })).toThrow(/replace\[0\]/);
+    expect(() => parseManifest({ model: 'o/n', preprocess: [['(', 'x']] })).toThrow(/preprocess\[0\]/);
+    expect(() => parseManifest({ model: 'o/n', preprocess: ['smart_quotes'] })).toThrow(/not a step.*straight_quotes/);
+  });
+
+  it('accepts and writes the short forms', () => {
+    const m = parseManifest({ model: 'o/n', head: 'https://x.org/h.safetensors', decision: { label: 'AI', threshold: 0.7 } });
+    expect(m.head).toEqual({ weights: 'https://x.org/h.safetensors' });
+    expect(m.decision).toEqual({ label: 'AI', thresholds: { '0.7': 0.7 } });
+    expect(compact(m)).toEqual({ model: 'o/n', head: 'https://x.org/h.safetensors', decision: { label: 'AI', threshold: 0.7 } });
+    expect(parseManifest({ model: 'o/n', preprocess: [' NFKC '] }).preprocess).toEqual(['nfkc']);
   });
 
   it('round-trips through a link token, including non-ASCII text', () => {
@@ -81,6 +90,14 @@ describe('text', () => {
     expect(preprocess(raw, pre)).toBe('See this at 0:0.\nIt cost $0 "ok" "quoted" it\'s\n\nend. Next AB 0');
   });
 
+  it('runs the other named steps and makes rules Unicode-aware', () => {
+    expect(preprocess('  See HTTPS://x.org/a?b and  http://y.io\t now ', ['strip_urls', 'collapse_whitespace', 'lowercase'])).toBe(
+      'see and now',
+    );
+    expect(preprocess('Ça va', [['\\p{Lu}', '_']])).toBe('_a va');
+    expect(preprocess('a\\-b', [['\\-', '+']])).toBe('a\\+b'); // only valid without the u flag
+  });
+
   it('windows like wizard-boxer', () => {
     const text = Array.from({ length: 425 }, (_, i) => `w${i}`).join(' ');
     const w = windows(text, { words: 300, stride: 250, min_tail: 80 });
@@ -88,9 +105,9 @@ describe('text', () => {
     expect(windows(text.split(' ').slice(0, 380).join(' '), { words: 300, stride: 250, min_tail: 80 })).toHaveLength(1);
   });
 
-  it('picks whole rows for kth and max when there is a focus label', () => {
+  it('picks whole rows for second and max when there is a focus label', () => {
     const rows = [[0.1, 0.9], [0.01, 0.99], [0.5, 0.5]];
-    expect(aggregate(rows, { words: 1, aggregate: 'kth', k: 2 }, 1)).toEqual([0.1, 0.9]);
+    expect(aggregate(rows, { words: 1, aggregate: 'second' }, 1)).toEqual([0.1, 0.9]);
     expect(aggregate(rows, { words: 1, aggregate: 'max' }, 1)).toEqual([0.01, 0.99]);
     expect(aggregate(rows, { words: 1 })[1]).toBeCloseTo(0.79667, 4);
     expect(focusLabel(parseManifest(wizard, 'https://x.org/'), ['Human', 'AI'])).toBe(1);

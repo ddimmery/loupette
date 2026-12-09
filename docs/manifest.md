@@ -64,70 +64,115 @@ applies the head on the CPU from a `.safetensors` file:
 
 ## Fields
 
-Every field is optional except `model`, which defaults to `"./"` (the folder
-the manifest is in). In a `loupette.json`, URLs may be relative to the
-manifest. Relative `model` paths start with `./` or `../`, so they can't be
-confused with Hub IDs. In a link (`#spec=`), URLs must be absolute.
+Only `model` is required, and it defaults to `"./"` (the folder the
+manifest is in). A classifier that already has its own head needs nothing
+else:
 
-```jsonc
+```json
+{ "model": "owner/name" }
+```
+
+A frozen base model with a trained linear head, plus labels:
+
+```json
 {
-  "name": "Wizard Boxer v2",
-  "description": "Shown under the name.",
-
-  // Hub ID or folder URL in the transformers.js layout:
-  // config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx
-  // (+ model_quantized.onnx for q8, model_fp16.onnx, model_q4.onnx).
-  "model": "./",
-  "revision": "main",          // Hub branch, tag or commit
-  "dtype": "fp32",             // default precision: fp32, fp16, q8, q4
-
-  "head": {
-    "weights": "head.safetensors",
-    "pooling": "mean",         // or "cls" (first token)
-    // Optional. By default the head is the one [n, hidden] weight with
-    // n < hidden, and its bias. Give layers for anything else:
-    "layers": [
-      { "weight": "dense.weight", "bias": "dense.bias", "activation": "tanh" },
-      { "weight": "out_proj.weight", "bias": "out_proj.bias" }
-    ],
-    "output": "sigmoid"        // default: sigmoid for 1 output, else softmax
-  },
-
-  // Output order. One sigmoid output gives two scores: [negative, positive].
-  "labels": ["Human", "AI"],
-  "max_length": 512,           // tokens per window; default: the tokenizer's
-
-  // Applied in order before tokenizing: Unicode normalization, then
-  // JavaScript regex replacements [pattern, replacement, flags = "g"].
-  "preprocess": {
-    "normalize": "NFKC",
-    "replace": [["\\p{Nd}+(?:[.,]\\p{Nd}+)*", "0", "gu"]]
-  },
-
-  // Score long texts as overlapping word windows. Texts of at most
-  // words + min_tail words are scored whole.
-  "window": {
-    "words": 300, "stride": 250, "min_tail": 80,
-    "aggregate": "kth", "k": 2  // or "mean" (per label), "max"
-  },
-
-  // Show a verdict. The first threshold is the default; others are offered.
-  "decision": {
-    "label": "AI",
-    "thresholds": { "1 in 1,000 false positives": 0.5, "1 in 10,000": 0.99613 }
-  },
-
-  // Offered as one-click examples. With "expect", checked after loading:
-  // Loupette warns if its scores differ from these by more than 0.01.
-  "examples": [{ "text": "…", "expect": { "Human": 0.41125, "AI": 0.58875 } }]
+  "model": "you/encoder-onnx",
+  "head": "https://huggingface.co/you/my-head/resolve/main/model.safetensors",
+  "labels": ["Human", "AI"]
 }
 ```
 
-With `max` or `kth`, windows are ranked by the decision label's score (or a
-binary model's second label), and that window's scores are shown whole.
+The full wizard-boxer manifest is in
+[examples/wizard-boxer](../examples/wizard-boxer/loupette.json).
 
-Take `expect` values from your own reference implementation, run on the raw
-example text. Then the check covers preprocessing, windowing and precision
-as well as the model. Quantized precisions (`q8`, `q4`) can move scores a
-lot. For wizard-boxer, `q8` turns 0.589 into 0.094. Calibrated detectors
-should set `"dtype": "fp32"`.
+| Field         | Meaning |
+| ------------- | ------- |
+| `name`, `description` | Shown on the page. |
+| `model`       | Hugging Face ID, or URL of a folder in the transformers.js layout (`config.json`, `tokenizer.json`, `tokenizer_config.json`, `onnx/model.onnx`; `model_quantized.onnx` for q8, `model_fp16.onnx`, `model_q4.onnx`). Relative paths start with `./` or `../`. |
+| `revision`    | Hub branch, tag or commit. |
+| `dtype`       | Default precision: `fp32`, `fp16`, `q8`, `q4`. Calibrated detectors should say `fp32`. |
+| `head`        | URL of a `.safetensors` file with the head. See [Heads](#heads). |
+| `labels`      | Labels in output order. With one sigmoid output: `[negative, positive]`. Default: the model's `id2label`. |
+| `max_length`  | Tokens per text or window. Default: the tokenizer's, which can be much longer than the model was trained on. |
+| `preprocess`  | Text preparation steps. See [Text preparation](#text-preparation). |
+| `window`      | Score long texts as overlapping windows. See [Long texts](#long-texts). |
+| `decision`    | Show a verdict: `{ "label": "AI", "threshold": 0.5 }`, or several named thresholds as `"thresholds": { "strict": 0.99, "lenient": 0.5 }`. The first is the default; the page offers the others. |
+| `examples`    | One-click examples: `[{ "text": "…", "expect": { "AI": 0.58875, "Human": 0.41125 } }]`. With `expect`, Loupette checks its scores after loading and warns if any differs by more than 0.01. |
+
+In a `loupette.json`, URLs may be relative to the manifest. In a link
+(`#spec=`), they must be absolute.
+
+### Heads
+
+`"head": "head.safetensors"` is enough for the usual case: one `nn.Linear`
+on the mean of the token vectors. Loupette finds the one weight shaped
+`[n, hidden]` (with `n` smaller than `hidden`) and its bias. That works even
+inside a full checkpoint, since embedding and encoder weights have other
+shapes. For anything else, use the long form:
+
+```json
+"head": {
+  "weights": "head.safetensors",
+  "pooling": "cls",
+  "layers": [
+    { "weight": "dense.weight", "bias": "dense.bias", "activation": "tanh" },
+    { "weight": "out_proj.weight", "bias": "out_proj.bias" }
+  ],
+  "output": "softmax"
+}
+```
+
+`pooling` is `mean` (default) or `cls` (first token). `activation` is
+`tanh`, `relu`, `gelu` or none. `output` defaults to `sigmoid` for one
+output and `softmax` for more.
+
+### Text preparation
+
+`preprocess` is a list of steps applied in order before tokenizing, to
+match how the training data was cleaned. The result is always trimmed. A
+step is either a name:
+
+| Step                  | Does |
+| --------------------- | ---- |
+| `nfkc`                | Unicode NFKC normalization (also turns full-width letters and digits into ASCII) |
+| `nfc`                 | Unicode NFC normalization |
+| `newlines`            | `\r\n` and `\r` to `\n` |
+| `straight_quotes`     | `“ ”` and LaTeX-style ` `` ` / `''` to `"`; `‘ ’` to `'` |
+| `mask_digits`         | each number, like `1,250.50` or `٣`, to `0` |
+| `blank_lines`         | three or more line breaks to two |
+| `collapse_whitespace` | runs of whitespace to one space |
+| `lowercase`           | lowercase |
+| `strip_urls`          | remove `http(s)://…` |
+
+or a rule, `["pattern", "replacement"]`: a JavaScript regular expression and
+what to put in its place, with `$1` for the first group. Every match is
+replaced, and patterns are Unicode-aware, so `\p{L}` (any letter) works.
+Add a third element to set flags yourself, e.g. `"gi"`. Remember that JSON
+doubles backslashes: the regex `\d+` is written `"\\d+"`.
+
+Python's `re.sub(r"_URL_\d+_", "", text)` becomes `["_URL_\\d+_", ""]`,
+and `\1` in a replacement becomes `$1`.
+
+The form at `/new` has a box to try steps on sample text.
+
+### Long texts
+
+```json
+"window": { "words": 300, "stride": 250, "min_tail": 80, "aggregate": "second" }
+```
+
+Texts longer than `words + min_tail` words are split into windows of
+`words` words, starting every `stride` words (default: no overlap). A final
+window shorter than `min_tail` is dropped. `aggregate` combines the window
+scores:
+- `mean` (default) averages each label.
+- `max` and `second` take the window with the highest or second-highest score
+  for the decision label (or a binary model's second label), and show all of
+  that window's scores.
+
+### Matching a reference implementation
+
+Take `expect` values from your own implementation, run on the raw example
+text. Then the check covers text preparation, windowing and precision as
+well as the model. Quantized precisions (`q8`, `q4`) can move scores a lot.
+For wizard-boxer, `q8` turns 0.589 into 0.094.

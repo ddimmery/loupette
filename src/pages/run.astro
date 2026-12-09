@@ -209,7 +209,8 @@ import Base from '../layouts/Base.astro';
         verdict.innerHTML = '<strong></strong> <span class="muted"></span>';
         verdict.querySelector('strong')!.textContent = v.positive ? v.label : v.otherwise;
         verdict.querySelector('span')!.textContent =
-          `${v.label} score ${v.score.toFixed(4)} is ${v.positive ? 'at or above' : 'below'} the threshold ${v.threshold.toFixed(4)} (${v.point}).`;
+          `${v.label} score ${v.score.toFixed(4)} is ${v.positive ? 'at or above' : 'below'} the threshold ${v.threshold.toFixed(4)}` +
+          (v.point === String(v.threshold) ? '.' : ` (${v.point}).`);
       }
       $('windows').hidden = r.windows < 2;
       $('windows').textContent = `Scored as ${r.windows} overlapping windows.`;

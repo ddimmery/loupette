@@ -122,11 +122,12 @@ def main() -> None:
     if not labels:
         labels = ["Negative", "Positive"] if n_out == 1 else [f"LABEL_{i}" for i in range(n_out)]
 
-    manifest: dict = {"name": args.name or args.out.name, "model": "./", "head": {"weights": "head.safetensors"}}
+    head: dict = {"weights": "head.safetensors"}
     if args.pooling != "mean":
-        manifest["head"]["pooling"] = args.pooling
+        head["pooling"] = args.pooling
     if len(layers) > 1:
-        manifest["head"]["layers"] = [{"weight": w, **({"bias": b} if b else {})} for _, _, w, b in layers]
+        head["layers"] = [{"weight": w, **({"bias": b} if b else {})} for _, _, w, b in layers]
+    manifest: dict = {"name": args.name or args.out.name, "model": "./", "head": head if len(head) > 1 else head["weights"]}
     manifest["labels"] = labels
     if args.max_length:
         manifest["max_length"] = args.max_length
@@ -134,7 +135,7 @@ def main() -> None:
         {"text": t, "expect": {l: round(float(s), 5) for l, s in zip(labels, r)}} for t, r in zip(examples, ref)
     ]
     (out / "loupette.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    print(f"Wrote {out}/. Edit loupette.json (labels, preprocess, window, decision), then upload the folder.", file=sys.stderr)
+    print(f"Wrote {out}/. Edit loupette.json (labels, preprocess, window, decision; see docs/manifest.md), then upload the folder.", file=sys.stderr)
 
 
 def export_encoder(encoder, tokenizer, args) -> None:

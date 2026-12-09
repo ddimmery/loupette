@@ -82,7 +82,7 @@ import Base from '../layouts/Base.astro';
     </fieldset>
 
     <fieldset>
-      <legend>Labels and text</legend>
+      <legend>Labels</legend>
       <div class="field">
         <label for="labels">Labels <span class="muted">(comma-separated)</span></label>
         <input id="labels" name="labels" type="text" autocomplete="off" placeholder="Human, AI" />
@@ -93,18 +93,31 @@ import Base from '../layouts/Base.astro';
           <label for="max_length">Max tokens</label>
           <input id="max_length" name="max_length" type="number" min="1" inputmode="numeric" placeholder="Model default" />
         </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Text preparation</legend>
+      <p class="hint">
+        Applied in order before the text is tokenized, to match how the training data was cleaned. One step per
+        line: a named step, or a regular expression rule <code>pattern =&gt; replacement</code> (use <code>$1</code> for
+        groups, <code>\n</code> for a line break).
+      </p>
+      <div class="steps" id="steps"></div>
+      <div class="field">
+        <label for="preprocess" class="visually-hidden">Steps</label>
+        <textarea id="preprocess" name="preprocess" class="mono small" rows="5" spellcheck="false" placeholder="nfkc&#10;straight_quotes&#10;_URL_\d+_ =&gt;"></textarea>
+      </div>
+      <div class="row try">
         <div class="field">
-          <label for="normalize">Unicode normalization</label>
-          <select id="normalize" name="normalize">
-            <option value="">None</option>
-            <option>NFC</option>
-            <option>NFKC</option>
-            <option>NFD</option>
-            <option>NFKD</option>
-          </select>
+          <label for="try">Try it</label>
+          <textarea id="try" class="small" rows="3" placeholder="Paste a sample text">“Smart quotes” cost $1,250.50 at 11:40.</textarea>
+        </div>
+        <div class="field">
+          <span class="label">Result</span>
+          <pre id="try-out" class="try-out mono"></pre>
         </div>
       </div>
-      <p id="replace-note" class="hint" hidden></p>
     </fieldset>
 
     <fieldset>
@@ -128,7 +141,7 @@ import Base from '../layouts/Base.astro';
           <select id="aggregate" name="aggregate">
             <option value="">Mean</option>
             <option value="max">Max</option>
-            <option value="kth">2nd highest</option>
+            <option value="second">2nd highest</option>
           </select>
         </div>
       </div>
@@ -142,7 +155,7 @@ import Base from '../layouts/Base.astro';
           <input id="decision_label" name="decision_label" type="text" autocomplete="off" placeholder="AI" />
         </div>
         <div class="field">
-          <label for="thresholds">Thresholds <span class="muted">(name = value, one per line)</span></label>
+          <label for="thresholds">Thresholds <span class="muted">(a number, or name = value per line)</span></label>
           <textarea id="thresholds" name="thresholds" class="mono small" rows="3" placeholder="1 in 1,000 false positives = 0.5"></textarea>
         </div>
       </div>
@@ -171,15 +184,16 @@ import Base from '../layouts/Base.astro';
 
 <script>
   import { DEFAULTS, fromFragment, runUrl, type Config } from '../lib/config';
-  import { ManifestError, parseManifest, prune, type Manifest } from '../lib/manifest';
+  import { ManifestError, parseManifest, parseStep, prune, STEPS, type Manifest, type Step } from '../lib/manifest';
+  import { preprocess } from '../lib/text';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const form = $<HTMLFormElement>('spec');
   const f = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const json = $<HTMLTextAreaElement>('json');
 
-  // Fields the form doesn't show (examples, replacement rules, explicit head
-  // layers) live in `base` and survive edits to the form.
+  // Fields the form doesn't show (examples, explicit head layers) live in
+  // `base` and survive edits to the form.
   let base: Record<string, any> = {};
   let runtime: Pick<Config, 'device' | 'dtype'> = DEFAULTS;
   try {
@@ -192,6 +206,59 @@ import Base from '../layouts/Base.astro';
   }
 
   const numOrU = (v: string) => (v.trim() === '' ? undefined : Number(v));
+
+  // Steps as text, one per line: a step name, or `pattern => replacement`
+  // with \n, \t and \\ escapes in the replacement and optional "(flags: i)".
+  const ESC: Record<string, string> = { n: '\n', t: '\t', '\\': '\\' };
+  function stepsFromText(text: string): unknown[] {
+    return text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const i = line.indexOf(' =>');
+        if (i < 0) return line;
+        let rest = line.slice(i + 3).replace(/^ /, '');
+        const flags = rest.match(/\s*\(flags: (\w*)\)$/);
+        if (flags) rest = rest.slice(0, flags.index);
+        const rule = [line.slice(0, i).trim(), rest.replace(/\\([nt\\])/g, (_, c: string) => ESC[c])];
+        return flags ? [...rule, flags[1]] : rule;
+      });
+  }
+  function stepsToText(steps: unknown): string {
+    if (!Array.isArray(steps)) return '';
+    return steps
+      .map((st) => {
+        if (!Array.isArray(st)) return String(st);
+        const [p, r = '', flags] = st as string[];
+        const rep = r.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+        return `${p} =>${rep ? ' ' + rep : ''}${flags != null ? ` (flags: ${flags})` : ''}`;
+      })
+      .join('\n');
+  }
+
+  // Buttons that add a named step.
+  for (const [name, title] of Object.entries(STEPS)) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip mono', textContent: name, title });
+    b.addEventListener('click', () => {
+      const ta = f('preprocess') as HTMLTextAreaElement;
+      ta.value = (ta.value.trimEnd() ? ta.value.trimEnd() + '\n' : '') + name;
+      update();
+    });
+    $('steps').append(b);
+  }
+
+  function preview() {
+    const out = $('try-out');
+    try {
+      const steps = stepsFromText(f('preprocess').value).map((st, i) => parseStep(st, `Line ${i + 1}`)) as Step[];
+      out.textContent = preprocess($<HTMLTextAreaElement>('try').value, steps);
+      out.dataset.error = 'false';
+    } catch (e) {
+      out.textContent = (e as Error).message;
+      out.dataset.error = 'true';
+    }
+  }
   const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean);
 
   function fromForm(): Record<string, any> {
@@ -207,18 +274,29 @@ import Base from '../layouts/Base.astro';
       max_length: numOrU(f('max_length').value),
     });
     const weights = v('weights');
-    m.head = weights ? { ...m.head, weights, pooling: v('pooling'), output: v('output') } : undefined;
-    m.preprocess = { ...m.preprocess, normalize: v('normalize') };
+    const head = typeof m.head === 'object' ? m.head : {};
+    const pooling = v('pooling');
+    const output = v('output');
+    // The short form, "head": "url", unless there is more to say.
+    m.head = !weights ? undefined : pooling || output || head.layers ? { ...head, weights, pooling, output } : weights;
+    const steps = stepsFromText(f('preprocess').value);
+    m.preprocess = steps.length ? steps : undefined;
     const words = numOrU(f('words').value);
-    m.window = words
-      ? { ...m.window, words, stride: numOrU(f('stride').value), min_tail: numOrU(f('min_tail').value), aggregate: v('aggregate'), k: v('aggregate') === 'kth' ? (m.window?.k ?? 2) : undefined }
-      : undefined;
+    m.window = words ? { words, stride: numOrU(f('stride').value), min_tail: numOrU(f('min_tail').value), aggregate: v('aggregate') } : undefined;
+    // One threshold can be a bare number; several are "name = value" lines.
     const thresholds: Record<string, number> = {};
     for (const line of f('thresholds').value.split('\n')) {
       const i = line.lastIndexOf('=');
       if (i > 0 && line.slice(i + 1).trim() !== '') thresholds[line.slice(0, i).trim()] = Number(line.slice(i + 1));
+      else if (i < 0 && line.trim()) thresholds[line.trim()] = Number(line);
     }
-    m.decision = v('decision_label') || Object.keys(thresholds).length ? { label: v('decision_label'), thresholds } : undefined;
+    const t = Object.entries(thresholds);
+    m.decision =
+      !v('decision_label') && !t.length
+        ? undefined
+        : t.length === 1 && t[0][0] === String(t[0][1])
+          ? { label: v('decision_label'), threshold: t[0][1] }
+          : { label: v('decision_label'), thresholds };
     return prune(m);
   }
 
@@ -231,20 +309,35 @@ import Base from '../layouts/Base.astro';
     set('dtype', m.dtype && m.dtype !== 'auto' ? m.dtype : '');
     set('labels', m.labels?.join(', '));
     set('max_length', m.max_length);
-    set('weights', m.head?.weights);
-    set('pooling', m.head?.pooling === 'cls' ? 'cls' : '');
-    set('output', m.head?.output);
-    set('normalize', m.preprocess?.normalize);
+    const head = typeof m.head === 'string' ? { weights: m.head } : (m.head ?? {});
+    set('weights', head.weights);
+    set('pooling', head.pooling === 'cls' ? 'cls' : '');
+    set('output', head.output);
+    set('preprocess', stepsToText(m.preprocess));
     set('words', m.window?.words);
     set('stride', m.window?.stride);
     set('min_tail', m.window?.min_tail);
     set('aggregate', m.window?.aggregate === 'mean' ? '' : m.window?.aggregate);
     set('decision_label', m.decision?.label);
-    set('thresholds', Object.entries(m.decision?.thresholds ?? {}).map(([k, x]) => `${k} = ${x}`).join('\n'));
-    const n = m.preprocess?.replace?.length ?? 0;
-    const note = $('replace-note');
-    note.hidden = !n;
-    note.textContent = `Plus ${n} replacement rule${n === 1 ? '' : 's'}, editable in loupette.json below.`;
+    const thresholds: Record<string, unknown> = { ...m.decision?.thresholds };
+    if (m.decision?.threshold != null) thresholds[String(m.decision.threshold)] = m.decision.threshold;
+    set('thresholds', Object.entries(thresholds).map(([k, x]) => (k === String(x) ? k : `${k} = ${x}`)).join('\n'));
+  }
+
+  /** JSON with short lists of plain values, like ["Human", "AI"], kept on one line. */
+  function pretty(v: unknown, indent = ''): string {
+    if (Array.isArray(v)) {
+      const one = '[' + v.map((x) => JSON.stringify(x)).join(', ') + ']';
+      if (v.every((x) => x === null || typeof x !== 'object') && one.length + indent.length < 76) return one;
+      const inner = indent + '  ';
+      return '[\n' + v.map((x) => inner + pretty(x, inner)).join(',\n') + '\n' + indent + ']';
+    }
+    if (v && typeof v === 'object') {
+      const inner = indent + '  ';
+      const entries = Object.entries(v).map(([k, x]) => `${inner}${JSON.stringify(k)}: ${pretty(x, inner)}`);
+      return entries.length ? '{\n' + entries.join(',\n') + '\n' + indent + '}' : '{}';
+    }
+    return JSON.stringify(v);
   }
 
   function showLink(m: Record<string, any>) {
@@ -266,9 +359,10 @@ import Base from '../layouts/Base.astro';
 
   function update() {
     const m = fromForm();
-    json.value = JSON.stringify(m, null, 2);
+    json.value = pretty(m);
     $('json-error').hidden = true;
     showLink(m);
+    preview();
   }
 
   form.addEventListener('input', update);
@@ -281,6 +375,7 @@ import Base from '../layouts/Base.astro';
       toForm(m);
       err.hidden = true;
       showLink(m);
+      preview();
     } catch (e) {
       err.textContent = (e as Error).message;
       err.hidden = false;
@@ -323,7 +418,17 @@ import Base from '../layouts/Base.astro';
   .row--4 { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
   .row .field + .field { margin-top: 0; }
   .field + .row, .row + .field { margin-top: 1rem; }
-  #replace-note { margin-top: 1rem; }
+  .steps { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
+  .steps :global(.chip) {
+    font-size: 0.75rem; padding: 0.15rem 0.55rem; cursor: pointer; color: var(--ink-soft);
+    background: transparent; border: 1px solid var(--rule-strong); border-radius: 999px;
+  }
+  .steps :global(.chip:hover) { background: var(--paper-raised); color: var(--ink); }
+  .try-out {
+    margin: 0; min-height: 4.6rem; padding: 0.55rem 0.75rem; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    background: var(--paper-raised); border-radius: var(--radius);
+  }
+  .try-out[data-error='true'] { color: var(--accent); }
   textarea.small { min-height: 0; font-size: 0.8rem; }
 
   .out { border-top: 1px solid var(--rule); padding-top: 1.5rem; display: grid; gap: 0.75rem; }

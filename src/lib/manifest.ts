@@ -9,7 +9,24 @@ export type Dtype = (typeof DTYPES)[number];
 export const POOLINGS = ['mean', 'cls'] as const;
 export const OUTPUTS = ['sigmoid', 'softmax'] as const;
 export const ACTIVATIONS = ['none', 'tanh', 'relu', 'gelu'] as const;
-export const AGGREGATES = ['mean', 'max', 'kth'] as const;
+export const AGGREGATES = ['mean', 'max', 'second'] as const;
+
+/**
+ * Named text-preparation steps, for the common cases; anything else is a
+ * [pattern, replacement] rule. Implemented in text.ts.
+ */
+export const STEPS = {
+  nfc: 'Unicode NFC normalization',
+  nfkc: 'Unicode NFKC normalization (also folds full-width and compatibility characters)',
+  newlines: 'Windows and old Mac line endings to \\n',
+  straight_quotes: 'Curly quotes and ``…\'\' to straight quotes',
+  mask_digits: 'Each number, like 1,250.50, to 0',
+  blank_lines: 'Three or more line breaks to two',
+  collapse_whitespace: 'Runs of whitespace to one space',
+  lowercase: 'Lowercase',
+  strip_urls: 'Remove http(s) URLs',
+} as const;
+export type StepName = keyof typeof STEPS;
 
 export type Pooling = (typeof POOLINGS)[number];
 export type Output = (typeof OUTPUTS)[number];
@@ -35,12 +52,13 @@ export interface Head {
   output?: Output;
 }
 
-export interface Preprocess {
-  /** Unicode normalization form applied first. */
-  normalize?: 'NFC' | 'NFD' | 'NFKC' | 'NFKD';
-  /** Regex replacements in order: [pattern, replacement, flags = "g"], JavaScript syntax ($1 for groups). */
-  replace?: [string, string, string?][];
-}
+/**
+ * A replacement rule: a JavaScript regex, its replacement ($1 for groups), and
+ * optional flags. Without flags, every match is replaced and the pattern is
+ * Unicode-aware (so \p{L} works) unless it only compiles without that.
+ */
+export type Rule = [string, string, string?];
+export type Step = StepName | Rule;
 
 export interface Window {
   /** Words per window. Texts at most `words + min_tail` long are scored whole. */
@@ -49,10 +67,8 @@ export interface Window {
   stride?: number;
   /** A final window shorter than this is dropped. Default 0. */
   min_tail?: number;
-  /** How window scores become one score per label. Default `mean`. */
+  /** `mean` of each label, or the window with the `max` or `second` highest score. Default `mean`. */
   aggregate?: Aggregate;
-  /** For `kth`: use the k-th highest window score. Default 2. */
-  k?: number;
 }
 
 export interface Decision {
@@ -82,7 +98,8 @@ export interface Manifest {
   head?: Head;
   /** Token limit per window. Default: the tokenizer's. */
   max_length?: number;
-  preprocess?: Preprocess;
+  /** Text preparation steps, in order. The result is always trimmed. */
+  preprocess?: Step[];
   window?: Window;
   decision?: Decision;
   examples?: Example[];
@@ -146,9 +163,10 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   m.max_length = optNum(o.max_length, '"max_length"', 1);
 
   if (o.head != null) {
-    const h = obj(o.head, '"head"');
+    // "head": "head.safetensors" is short for { "weights": "head.safetensors" }.
+    const h = typeof o.head === 'string' ? { weights: o.head } : obj(o.head, '"head"');
     m.head = {
-      weights: resolveUrl(str(h.weights, 'head.weights'), base, 'head.weights', false),
+      weights: resolveUrl(str(h.weights, 'head.weights'), base, typeof o.head === 'string' ? '"head"' : 'head.weights', false),
       pooling: oneOf(h.pooling, POOLINGS, 'head.pooling'),
       output: oneOf(h.output, OUTPUTS, 'head.output'),
     };
@@ -167,24 +185,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   }
 
   if (o.preprocess != null) {
-    const p = obj(o.preprocess, '"preprocess"');
-    m.preprocess = { normalize: oneOf(p.normalize, ['NFC', 'NFD', 'NFKC', 'NFKD'] as const, 'preprocess.normalize') };
-    if (p.replace != null) {
-      m.preprocess.replace = arr(p.replace, 'preprocess.replace').map((r, i) => {
-        const [pattern, replacement = '', flags] = arr(r, `preprocess.replace[${i}]`);
-        const rule: [string, string, string?] = [
-          typeof pattern === 'string' && pattern ? pattern : fail(`preprocess.replace[${i}] needs a pattern.`),
-          typeof replacement === 'string' ? replacement : fail(`preprocess.replace[${i}] replacement must be a string.`),
-        ];
-        if (flags != null) rule.push(str(flags, `preprocess.replace[${i}] flags`));
-        try {
-          new RegExp(rule[0], rule[2] ?? 'g');
-        } catch (e) {
-          fail(`preprocess.replace[${i}]: ${(e as Error).message}`);
-        }
-        return rule;
-      });
-    }
+    m.preprocess = arr(o.preprocess, '"preprocess"').map((step, i) => parseStep(step, `preprocess[${i}]`));
   }
 
   if (o.window != null) {
@@ -194,16 +195,18 @@ export function parseManifest(input: unknown, base?: string): Manifest {
       stride: optNum(w.stride, 'window.stride', 1),
       min_tail: optNum(w.min_tail, 'window.min_tail', 0),
       aggregate: oneOf(w.aggregate, AGGREGATES, 'window.aggregate'),
-      k: optNum(w.k, 'window.k', 1),
     };
   }
 
   if (o.decision != null) {
     const d = obj(o.decision, '"decision"');
-    const t = obj(d.thresholds, 'decision.thresholds');
     const thresholds: Record<string, number> = {};
-    for (const [k, v] of Object.entries(t)) thresholds[k] = num(v, `decision.thresholds["${k}"]`);
-    if (!Object.keys(thresholds).length) fail('decision.thresholds must name at least one threshold.');
+    // "threshold": 0.5 is short for a single, unnamed operating point.
+    if (d.threshold != null) thresholds[String(d.threshold)] = num(d.threshold, 'decision.threshold');
+    if (d.thresholds != null) {
+      for (const [k, v] of Object.entries(obj(d.thresholds, 'decision.thresholds'))) thresholds[k] = num(v, `decision.thresholds["${k}"]`);
+    }
+    if (!Object.keys(thresholds).length) fail('decision needs a threshold.');
     m.decision = { label: str(d.label, 'decision.label'), thresholds };
   }
 
@@ -220,6 +223,46 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   }
 
   return prune(m);
+}
+
+/** Compile a rule's pattern: Unicode-aware unless flags are given or it only compiles without. */
+export function compileRule(pattern: string, flags?: string): RegExp {
+  if (flags != null) return new RegExp(pattern, flags);
+  try {
+    return new RegExp(pattern, 'gu');
+  } catch {
+    return new RegExp(pattern, 'g');
+  }
+}
+
+export function parseStep(step: unknown, what: string): Step {
+  if (typeof step === 'string') {
+    const name = step.trim().toLowerCase();
+    if (name in STEPS) return name as StepName;
+    return fail(`${what}: "${step}" is not a step. Steps are ${Object.keys(STEPS).join(', ')}; or give a ["pattern", "replacement"] rule.`);
+  }
+  const [pattern, replacement = '', flags] = arr(step, what);
+  const rule: Rule = [
+    typeof pattern === 'string' && pattern ? pattern : fail(`${what} needs a pattern.`),
+    typeof replacement === 'string' ? replacement : fail(`${what}: the replacement must be a string.`),
+  ];
+  if (flags != null) rule.push(str(flags, `${what} flags`));
+  try {
+    compileRule(rule[0], rule[2]);
+  } catch (e) {
+    fail(`${what}: ${(e as Error).message}`);
+  }
+  return rule;
+}
+
+/** The shortest equivalent form, for writing loupette.json and links. */
+export function compact(m: Manifest): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...prune(m) };
+  const h = m.head;
+  if (h && !h.pooling && !h.output && !h.layers) out.head = h.weights;
+  const t = m.decision && Object.entries(m.decision.thresholds);
+  if (t?.length === 1 && t[0][0] === String(t[0][1])) out.decision = { label: m.decision!.label, threshold: t[0][1] };
+  return out;
 }
 
 /** Drop undefined and empty values so serialized manifests stay small. */
@@ -240,7 +283,7 @@ export function prune<T>(v: T): T {
 // Manifests embedded in links: base64url of the JSON, so a link is one opaque,
 // copy-safe token.
 export function encodeManifest(m: Manifest): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(prune(m)));
+  const bytes = new TextEncoder().encode(JSON.stringify(compact(m)));
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

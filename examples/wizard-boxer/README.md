@@ -30,7 +30,7 @@ This takes about 30 seconds on a laptop CPU. Then:
 - `https://loupette.pages.dev/run#model=<you>/wizard-boxer-v2` opens it.
 - To link from the GitHub repo instead, commit a `loupette.json` there with
   `"model": "<you>/wizard-boxer-v2"` and
-  `"head": {"weights": "https://huggingface.co/<you>/wizard-boxer-v2/resolve/main/head.safetensors"}`.
+  `"head": "https://huggingface.co/<you>/wizard-boxer-v2/resolve/main/head.safetensors"`.
   `#model=github.com/benjamin-recht/wizard-boxer` then opens it.
 
 The bag-of-words model (`--model bow`, a scikit-learn pipeline) can't run in
