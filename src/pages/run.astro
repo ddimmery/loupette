@@ -9,11 +9,13 @@ import Base from '../layouts/Base.astro';
         <button id="copy" class="button button--quiet" type="button">Copy link</button>
       </div>
     </div>
+    <p id="description" class="description muted" hidden></p>
 
     <div id="status" class="status" role="status" aria-live="polite">
       <span id="status-text">Loading model…</span>
       <div id="meter" class="meter" hidden><div id="meter-fill"></div></div>
     </div>
+    <p id="check" class="check" role="alert" hidden></p>
 
     <form id="form">
       <label for="text" class="visually-hidden">Text</label>
@@ -21,14 +23,24 @@ import Base from '../layouts/Base.astro';
       <div class="actions">
         <button id="submit" class="button" type="submit" disabled>Classify</button>
         <kbd id="shortcut"></kbd>
+        <div id="point-field" class="point" hidden>
+          <label for="point" class="visually-hidden">Threshold</label>
+          <select id="point"></select>
+        </div>
+      </div>
+      <div id="examples" class="examples" hidden>
+        <span class="muted">Examples</span>
       </div>
     </form>
 
+    <div id="verdict" class="verdict" hidden></div>
     <ol id="results" class="results" aria-label="Results" hidden></ol>
+    <p id="windows" class="windows muted" hidden></p>
   </div>
 
   <div id="empty" class="empty" hidden>
-    <h1>No model in this link.</h1>
+    <h1 id="empty-title">No model in this link.</h1>
+    <p id="empty-detail" class="muted" hidden></p>
     <p><a href="/">Open a model</a></p>
   </div>
 
@@ -36,25 +48,67 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
-  import { displayName, fromFragment, runUrl, toFragment } from '../lib/config';
+  import { displayName, fromFragment, runUrl, toFragment, type Config } from '../lib/config';
+  import type { Manifest } from '../lib/manifest';
   import { addRecent } from '../lib/recent';
+  import { resolveSource } from '../lib/source';
+  import { decide } from '../lib/text';
   import { Classifier } from '../lib/classifier';
+  import type { Classified } from '../lib/protocol';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const config = fromFragment(location.hash);
   addEventListener('hashchange', () => location.reload());
 
-  if (!config) {
+  function showEmpty(title: string, detail?: string) {
+    $('app').hidden = true;
     $('empty').hidden = false;
-  } else {
-    const name = displayName(config);
+    $('empty-title').textContent = title;
+    if (detail) {
+      $('empty-detail').textContent = detail;
+      $('empty-detail').hidden = false;
+    }
+  }
+
+  let config: Config | null = null;
+  try {
+    config = fromFragment(location.hash);
+    if (!config) showEmpty('No model in this link.');
+  } catch (e) {
+    showEmpty('This link is damaged.', (e as Error).message);
+  }
+
+  if (config) {
+    const c = config;
+    $('title').textContent = displayName(c);
+    $('app').hidden = false;
+    const statusText = $('status-text');
+    const status = $('status');
+    if (c.spec) start(c, c.spec);
+    else {
+      statusText.textContent = 'Reading model description…';
+      resolveSource(c.source!).then(
+        ({ manifest }) => start(c, manifest),
+        (e) => {
+          status.dataset.state = 'error';
+          statusText.textContent = (e as Error).message;
+        },
+      );
+    }
+  }
+
+  function start(config: Config, manifest: Manifest) {
+    const name = displayName(config, manifest);
     document.title = `${name} · Loupette`;
     $('title').textContent = name;
-    $('app').hidden = false;
+    if (manifest.description) {
+      $('description').textContent = manifest.description;
+      $('description').hidden = false;
+    }
     const edit = $<HTMLAnchorElement>('edit');
-    edit.href = `/#${toFragment(config)}`;
+    // Settings opens the builder with this model's full description.
+    edit.href = `/new#${toFragment({ ...config, spec: manifest })}`;
     edit.hidden = false;
-    addRecent(config);
+    addRecent(config, manifest.name);
 
     const statusText = $('status-text');
     const meter = $('meter');
@@ -63,13 +117,37 @@ import Base from '../layouts/Base.astro';
     const text = $<HTMLTextAreaElement>('text');
     const results = $<HTMLOListElement>('results');
     const status = $('status');
+    const point = $<HTMLSelectElement>('point');
 
     $('shortcut').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl Enter';
 
+    if (manifest.decision && Object.keys(manifest.decision.thresholds).length > 1) {
+      point.replaceChildren(
+        ...Object.keys(manifest.decision.thresholds).map((k) => Object.assign(document.createElement('option'), { value: k, textContent: k })),
+      );
+      $('point-field').hidden = false;
+    }
+
+    if (manifest.examples?.length) {
+      const box = $('examples');
+      manifest.examples.forEach((ex, i) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: `${i + 1}` });
+        b.title = ex.text.slice(0, 200);
+        b.addEventListener('click', () => {
+          text.value = ex.text;
+          text.dispatchEvent(new Event('input'));
+          $<HTMLFormElement>('form').requestSubmit();
+        });
+        box.append(b);
+      });
+      box.hidden = false;
+    }
+
     const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
     let ready = false;
+    let labels: string[] = [];
 
-    const classifier = new Classifier(config, {
+    const classifier = new Classifier(manifest, config.device, config.dtype, {
       onProgress(stage, loaded, total) {
         if (!total) return;
         meter.hidden = false;
@@ -77,12 +155,22 @@ import Base from '../layouts/Base.astro';
         const what = stage === 'runtime' ? 'Loading runtime' : 'Downloading model';
         statusText.textContent = `${what}… ${mb(loaded)} / ${mb(total)} MB`;
       },
-      onReady(device) {
+      onReady(device, l, check) {
         ready = true;
+        labels = l;
         meter.hidden = true;
         status.dataset.state = 'ready';
         statusText.textContent = `Ready, running on ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}`;
         submit.disabled = !text.value.trim();
+        if (check && check.maxDiff > 0.01) {
+          const el = $('check');
+          el.textContent =
+            `Scores here differ from the model's reference scores by up to ${check.maxDiff.toFixed(3)} (example ${check.example}). ` +
+            ((config.dtype === 'auto' ? manifest.dtype : config.dtype) !== 'fp32'
+              ? 'Lower precision may be the cause; try fp32.'
+              : 'The model may not be set up as it was trained.');
+          el.hidden = false;
+        }
       },
       onError(message) {
         meter.hidden = true;
@@ -99,6 +187,35 @@ import Base from '../layouts/Base.astro';
       }
     });
 
+    let last: Classified | null = null;
+    function render(r: Classified) {
+      const sorted = [...r.scores].sort((a, b) => b.score - a.score);
+      results.replaceChildren(
+        ...sorted.map(({ label, score }) => {
+          const li = document.createElement('li');
+          const pct = (score * 100).toFixed(score > 0.999 || score < 0.001 ? 2 : 1);
+          li.innerHTML = `<span class="results__label"></span><span class="results__bar"><span></span></span><span class="results__score">${pct}%</span>`;
+          li.querySelector('.results__label')!.textContent = label;
+          (li.querySelector('.results__bar span') as HTMLElement).style.width = `${score * 100}%`;
+          return li;
+        }),
+      );
+      results.hidden = false;
+      const v = decide(manifest, labels, r.scores.map((s) => s.score), point.value || undefined);
+      const verdict = $('verdict');
+      verdict.hidden = !v;
+      if (v) {
+        verdict.dataset.positive = String(v.positive);
+        verdict.innerHTML = '<strong></strong> <span class="muted"></span>';
+        verdict.querySelector('strong')!.textContent = v.positive ? v.label : v.otherwise;
+        verdict.querySelector('span')!.textContent =
+          `${v.label} score ${v.score.toFixed(4)} is ${v.positive ? 'at or above' : 'below'} the threshold ${v.threshold.toFixed(4)} (${v.point}).`;
+      }
+      $('windows').hidden = r.windows < 2;
+      $('windows').textContent = `Scored as ${r.windows} overlapping windows.`;
+    }
+    point.addEventListener('change', () => last && render(last));
+
     let latest = 0;
     $<HTMLFormElement>('form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -108,19 +225,10 @@ import Base from '../layouts/Base.astro';
       submit.disabled = true;
       results.setAttribute('aria-busy', 'true');
       try {
-        const scores = await classifier.classify(input);
+        const r = await classifier.classify(input);
         if (run !== latest) return;
-        results.replaceChildren(
-          ...scores.map(({ label, score }) => {
-            const li = document.createElement('li');
-            const pct = (score * 100).toFixed(1);
-            li.innerHTML = `<span class="results__label"></span><span class="results__bar"><span></span></span><span class="results__score">${pct}%</span>`;
-            li.querySelector('.results__label')!.textContent = label;
-            (li.querySelector('.results__bar span') as HTMLElement).style.width = `${score * 100}%`;
-            return li;
-          }),
-        );
-        results.hidden = false;
+        last = r;
+        render(r);
       } catch (err) {
         status.dataset.state = 'error';
         statusText.textContent = err instanceof Error ? err.message : String(err);
@@ -146,13 +254,31 @@ import Base from '../layouts/Base.astro';
 <style>
   .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 2.5rem; }
   #title { overflow-wrap: anywhere; }
+  .description { margin-top: 0.4rem; }
 
   .status { margin: 0.4rem 0 1.25rem; font-size: var(--step--1); color: var(--ink-muted); }
   .status[data-state='error'] { color: var(--accent); }
   .meter { margin-top: 0.5rem; height: 3px; background: var(--rule); border-radius: 2px; overflow: hidden; }
   #meter-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  .check { margin: -0.5rem 0 1.25rem; font-size: var(--step--1); color: var(--accent); }
+
+  .point { margin-left: auto; }
+  .point select { width: auto; font-size: var(--step--1); padding-block: 0.35rem; }
+
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 1rem; font-size: var(--step--1); }
+  .examples :global(.chip) {
+    font: inherit; font-variant-numeric: tabular-nums; min-width: 2rem; padding: 0.2rem 0.6rem; cursor: pointer;
+    color: var(--ink-soft); background: transparent; border: 1px solid var(--rule-strong); border-radius: 999px;
+  }
+  .examples :global(.chip:hover) { background: var(--paper-raised); color: var(--ink); }
+
+  .verdict { margin-top: 2rem; padding: 0.9rem 1rem; border-radius: var(--radius); background: var(--paper-raised); display: grid; gap: 0.2rem; }
+  .verdict :global(strong) { font-size: var(--step-1); }
+  .verdict[data-positive='true'] :global(strong) { color: var(--accent); }
+  .verdict :global(span) { font-size: var(--step--1); }
 
   .results { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+  .verdict + .results { margin-top: 1.25rem; }
   .results[aria-busy='true'] { opacity: 0.5; }
   .results :global(li) {
     display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 4rem; align-items: center; gap: 1rem;
@@ -162,6 +288,7 @@ import Base from '../layouts/Base.astro';
   .results :global(.results__bar span) { display: block; height: 100%; background: var(--bar); border-radius: inherit; transition: width 0.25s; }
   .results :global(li:first-child .results__bar span) { background: var(--accent); }
   .results :global(.results__score) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+  .windows { margin-top: 1rem; font-size: var(--step--1); }
 
   .empty { padding-block: 4rem; display: grid; gap: 0.5rem; }
 

@@ -1,51 +1,40 @@
-// A configuration is everything needed to open a model. It travels in the
-// URL fragment (`/run#model=…`), which browsers never send to the server.
+// A configuration is everything needed to open a model. It travels in the URL
+// fragment (`/run#model=…`), which browsers never send to the server:
+//   model=<source>  anything resolveSource() understands; re-read on each visit
+//   spec=<token>    a whole manifest embedded in the link (see encodeManifest)
+import { decodeManifest, DTYPES, encodeManifest, type Dtype, type Manifest } from './manifest';
+import { isValidSource, normalizeSource } from './source';
 
+export { DTYPES, type Dtype };
 export const DEVICES = ['auto', 'webgpu', 'wasm'] as const;
-export const DTYPES = ['auto', 'fp32', 'fp16', 'q8', 'q4'] as const;
-
 export type Device = (typeof DEVICES)[number];
-export type Dtype = (typeof DTYPES)[number];
 
 export interface Config {
-  /** Base URL of a model folder, or a Hugging Face model ID (`owner/name`). */
-  model: string;
+  /** A Hugging Face ID, model folder, GitHub repo or loupette.json URL. */
+  source?: string;
+  /** A manifest carried in the link itself. */
+  spec?: Manifest;
   /** Optional display name. */
   name?: string;
   device: Device;
   dtype: Dtype;
 }
 
-export const DEFAULTS: Omit<Config, 'model'> = { device: 'auto', dtype: 'auto' };
+export const DEFAULTS = { device: 'auto', dtype: 'auto' } as const;
 
-const HUB_ID = /^[\w.-]+\/[\w.-]+$/;
-
-export function isHubId(model: string): boolean {
-  return HUB_ID.test(model);
-}
-
-export function isValidModel(model: string): boolean {
-  if (isHubId(model)) return true;
-  try {
-    const u = new URL(model);
-    return u.protocol === 'https:' || u.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-export function normalize(input: Partial<Config> & { model: string }): Config {
-  const model = input.model.trim();
+export function normalize(input: Partial<Config>): Config {
+  const source = input.source ? normalizeSource(input.source) : undefined;
   const name = input.name?.trim() || undefined;
   const device = (DEVICES as readonly string[]).includes(input.device ?? '') ? input.device! : DEFAULTS.device;
   const dtype = (DTYPES as readonly string[]).includes(input.dtype ?? '') ? input.dtype! : DEFAULTS.dtype;
-  return { model, name, device, dtype };
+  return input.spec ? { spec: input.spec, name, device, dtype } : { source, name, device, dtype };
 }
 
 /** Serialize to a fragment string, omitting defaults so links stay short. */
 export function toFragment(c: Config): string {
   const p = new URLSearchParams();
-  p.set('model', c.model);
+  if (c.spec) p.set('spec', encodeManifest(c.spec));
+  else if (c.source) p.set('model', c.source);
   if (c.name) p.set('name', c.name);
   if (c.device !== DEFAULTS.device) p.set('device', c.device);
   if (c.dtype !== DEFAULTS.dtype) p.set('dtype', c.dtype);
@@ -54,12 +43,15 @@ export function toFragment(c: Config): string {
   return p.toString().replace(/%3A/gi, ':').replace(/%2F/gi, '/');
 }
 
+/** Parse a fragment. Throws ManifestError for a damaged embedded manifest. */
 export function fromFragment(hash: string): Config | null {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
-  const model = p.get('model');
-  if (!model || !isValidModel(model.trim())) return null;
+  const spec = p.get('spec');
+  const source = p.get('model')?.trim();
+  if (!spec && !(source && isValidSource(source))) return null;
   return normalize({
-    model,
+    spec: spec ? decodeManifest(spec) : undefined,
+    source,
     name: p.get('name') ?? undefined,
     device: (p.get('device') ?? undefined) as Device | undefined,
     dtype: (p.get('dtype') ?? undefined) as Dtype | undefined,
@@ -70,15 +62,22 @@ export function runUrl(c: Config, origin = location.origin): string {
   return `${origin}/run#${toFragment(c)}`;
 }
 
-export function displayName(c: Config): string {
-  if (c.name) return c.name;
-  if (isHubId(c.model)) return c.model;
-  const u = new URL(c.model);
-  const parts = u.pathname.split('/').filter(Boolean);
-  return parts.at(-1) ?? u.host;
+/** A short label for the model: its own name, else the last part of its address. */
+export function displayName(c: Config, m?: Manifest): string {
+  const name = c.name ?? m?.name ?? c.spec?.name;
+  if (name) return name;
+  const ref = c.source ?? c.spec?.model ?? '';
+  try {
+    const u = new URL(ref);
+    const parts = u.pathname.split('/').filter(Boolean).filter((p) => p !== 'loupette.json');
+    if (/github\.com$/.test(u.hostname) || /huggingface\.co$/.test(u.hostname)) return parts.slice(0, 2).join('/');
+    return parts.at(-1) ?? u.host;
+  } catch {
+    return ref;
+  }
 }
 
 /** Identity for de-duplicating recents: same model and setup. */
 export function configKey(c: Config): string {
-  return `${c.model}|${c.device}|${c.dtype}`;
+  return `${c.spec ? encodeManifest(c.spec) : c.source}|${c.device}|${c.dtype}`;
 }

@@ -4,32 +4,36 @@ Run text classifiers entirely in your browser. Text never leaves the device:
 the model is downloaded once, cached locally, and runs on WebGPU, falling back
 to WebAssembly where WebGPU isn't available.
 
-Loupette ships no classifier and hosts no weights. It opens any model exported
-as ONNX weights plus a tokenizer, from any CORS-enabled host or the Hugging
-Face Hub.
+Loupette ships no classifier and hosts no weights. It opens ONNX models from
+the Hugging Face Hub or any CORS-enabled host. These can be full
+classifiers, or a base encoder with a small fine-tuned head in a
+`.safetensors` file.
 
 ## Using it
 
-- **Home page.** Enter a model URL or Hugging Face ID. Recently opened
-  configurations are kept in `localStorage`.
-- **Shared links.** `/run#model=…` opens straight to a text box. The whole
-  configuration lives in the URL fragment, which browsers never send to a server.
+- **A link.** `/run#model=owner/name` opens a Hugging Face text classifier
+  straight to a text box. The configuration lives in the URL fragment,
+  which browsers never send to a server.
+- **A repository.** Commit a [`loupette.json`](docs/manifest.md) next to your
+  code and share `/run#model=github.com/you/repo`. It names the base model,
+  the head weights, labels, text preprocessing, long-text windows, decision
+  thresholds and reference examples.
+- **The form.** [`/new`](https://loupette.pages.dev/new) builds a manifest
+  from a few fields. It gives you a self-contained link (`/run#spec=…`) and
+  the `loupette.json` to commit.
 
-| Parameter | Values                                   | Default |
-| --------- | ---------------------------------------- | ------- |
-| `model`   | folder URL, or Hugging Face `owner/name` | —       |
-| `name`    | display name                             | derived |
-| `device`  | `auto`, `webgpu`, `wasm`                 | `auto`  |
-| `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`       | `auto`  |
+| Parameter | Values                                                            | Default |
+| --------- | ----------------------------------------------------------------- | ------- |
+| `model`   | Hub ID, Hub or GitHub URL, `loupette.json` URL, or folder URL     | —       |
+| `spec`    | a manifest embedded in the link (made by `/new`)                  | —       |
+| `name`    | display name                                                      | derived |
+| `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
+| `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
 
-A model folder follows the [transformers.js](https://huggingface.co/docs/transformers.js)
-layout: `config.json` (with `id2label`), `tokenizer.json`,
-`tokenizer_config.json`, and `onnx/model.onnx`. Quantized variants use
-transformers.js suffixes (`onnx/model_quantized.onnx` for `q8`,
-`model_fp16.onnx`, `model_q4.onnx`). Setting
-`"problem_type": "multi_label_classification"` in `config.json` gives
-independent sigmoid scores instead of a softmax. The host must send CORS
-headers.
+[docs/manifest.md](docs/manifest.md) covers the manifest format, discovery
+rules, and how to export fine-tuned models with `tools/export.py`.
+[examples/wizard-boxer](examples/wizard-boxer) is a worked example that
+reproduces an existing Python detector to four decimals.
 
 ## Development
 
@@ -40,17 +44,25 @@ npm install
 npm run dev      # http://localhost:4321
 npm run build    # static site in dist/
 npm run check    # astro check
+npm test         # unit tests (vitest)
 ```
 
 ## How it fits together
 
 ```
+src/lib/manifest.ts    loupette.json format: validation, link encoding
+src/lib/source.ts      input (Hub ID, GitHub repo, URL) -> manifest
 src/lib/config.ts      configuration <-> URL fragment
 src/lib/recent.ts      recently used configurations (localStorage)
-src/lib/worker.ts      transformers.js pipeline in a Web Worker
+src/lib/worker.ts      encoder/classifier in a Web Worker
+src/lib/head.ts        pooling and linear head, run on the CPU
+src/lib/safetensors.ts reads named tensors with HTTP range requests
+src/lib/text.ts        preprocessing, windows, aggregation, verdicts
 src/lib/classifier.ts  page-side handle on the worker
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
+src/pages/new.astro    form that builds a manifest and link
+tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/
 scripts/build-sw.mjs   writes dist/sw.js (offline app shell)
 ```

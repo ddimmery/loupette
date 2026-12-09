@@ -1,0 +1,158 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { fromFragment, toFragment } from '../src/lib/config';
+import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
+import { decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
+import { SafetensorsFile } from '../src/lib/safetensors';
+import { plan } from '../src/lib/source';
+import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
+
+const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupette.json', import.meta.url), 'utf8'));
+
+describe('manifest', () => {
+  it('resolves relative URLs against the manifest', () => {
+    const m = parseManifest(wizard, 'https://huggingface.co/o/n/resolve/main/loupette.json');
+    expect(m.model).toBe('https://huggingface.co/o/n/resolve/main/');
+    expect(m.head!.weights).toBe('https://huggingface.co/o/n/resolve/main/head.safetensors');
+    expect(m.window).toEqual({ words: 300, stride: 250, min_tail: 80, aggregate: 'kth', k: 2 });
+  });
+
+  it('keeps Hub IDs and defaults the model to the manifest folder', () => {
+    expect(parseManifest({ model: 'owner/name' }, 'https://x.org/a/loupette.json').model).toBe('owner/name');
+    expect(parseManifest({}, 'https://x.org/a/loupette.json').model).toBe('https://x.org/a/');
+  });
+
+  it('rejects relative paths without a base, and bad values', () => {
+    expect(() => parseManifest({ model: 'o/n', head: { weights: 'head.safetensors' } })).toThrow(/relative path/);
+    expect(() => parseManifest({ model: 'o/n', dtype: 'int3' })).toThrow(/dtype/);
+    expect(() => parseManifest({ model: 'o/n', preprocess: { replace: [['(', 'x']] } })).toThrow(/replace\[0\]/);
+  });
+
+  it('round-trips through a link token, including non-ASCII text', () => {
+    const m = parseManifest({ ...wizard, model: 'o/n', head: { weights: 'https://x.org/h.safetensors' } });
+    expect(decodeManifest(encodeManifest(m))).toEqual(m);
+    expect(encodeManifest(m)).toMatch(/^[\w-]+$/);
+  });
+});
+
+describe('links', () => {
+  it('keeps old #model= links working', () => {
+    expect(fromFragment('#model=Xenova/toxic-bert&dtype=q8')).toMatchObject({ source: 'Xenova/toxic-bert', dtype: 'q8', device: 'auto' });
+  });
+
+  it('round-trips sources and embedded manifests', () => {
+    const c = fromFragment('#model=github.com/benjamin-recht/wizard-boxer')!;
+    expect(c.source).toBe('https://github.com/benjamin-recht/wizard-boxer');
+    expect(toFragment(c)).toBe('model=https://github.com/benjamin-recht/wizard-boxer');
+    const spec = parseManifest({ model: 'o/n', name: 'X' });
+    expect(fromFragment('#' + toFragment({ spec, device: 'wasm', dtype: 'auto' }))).toEqual({ spec, name: undefined, device: 'wasm', dtype: 'auto' });
+  });
+});
+
+describe('discovery', () => {
+  it('maps Hub IDs and URLs', () => {
+    expect(plan('o/n')).toEqual({ manifest: 'https://huggingface.co/o/n/resolve/main/loupette.json', fallback: { model: 'o/n' } });
+    expect(plan('https://huggingface.co/o/n/tree/v2')).toMatchObject({
+      manifest: 'https://huggingface.co/o/n/resolve/v2/loupette.json',
+      fallback: { model: 'o/n', revision: 'v2' },
+    });
+  });
+
+  it('reads GitHub repos through raw.githubusercontent.com', () => {
+    expect(plan('github.com/benjamin-recht/wizard-boxer').manifest).toBe(
+      'https://raw.githubusercontent.com/benjamin-recht/wizard-boxer/HEAD/loupette.json',
+    );
+    expect(plan('https://github.com/a/b/tree/main/standalone').manifest).toBe('https://raw.githubusercontent.com/a/b/main/standalone/loupette.json');
+    expect(plan('https://github.com/a/b/blob/dev/models/x.json')).toEqual({ manifest: 'https://raw.githubusercontent.com/a/b/dev/models/x.json' });
+  });
+
+  it('treats other URLs as a manifest or a folder', () => {
+    expect(plan('https://x.org/m.json')).toEqual({ manifest: 'https://x.org/m.json' });
+    expect(plan('https://x.org/models/a/')).toEqual({ manifest: 'https://x.org/models/a/loupette.json', fallback: { model: 'https://x.org/models/a' } });
+  });
+});
+
+describe('text', () => {
+  const pre = parseManifest(wizard, 'https://x.org/').preprocess;
+
+  it("matches wizard-boxer's normalize_text", () => {
+    // Expected output from wizard-boxer's Python normalize_text(mask_digits=True).
+    const raw = 'See [this](_URL_3_) at 11:40.\r\nIt cost $1,250.50 ``ok\'\' “quoted” it’s\n\n\n\nend.Next ＡＢ ٣';
+    expect(preprocess(raw, pre)).toBe('See this at 0:0.\nIt cost $0 "ok" "quoted" it\'s\n\nend. Next AB 0');
+  });
+
+  it('windows like wizard-boxer', () => {
+    const text = Array.from({ length: 425 }, (_, i) => `w${i}`).join(' ');
+    const w = windows(text, { words: 300, stride: 250, min_tail: 80 });
+    expect(w.map((s) => s.split(' ').length)).toEqual([300, 175]);
+    expect(windows(text.split(' ').slice(0, 380).join(' '), { words: 300, stride: 250, min_tail: 80 })).toHaveLength(1);
+  });
+
+  it('picks whole rows for kth and max when there is a focus label', () => {
+    const rows = [[0.1, 0.9], [0.01, 0.99], [0.5, 0.5]];
+    expect(aggregate(rows, { words: 1, aggregate: 'kth', k: 2 }, 1)).toEqual([0.1, 0.9]);
+    expect(aggregate(rows, { words: 1, aggregate: 'max' }, 1)).toEqual([0.01, 0.99]);
+    expect(aggregate(rows, { words: 1 })[1]).toBeCloseTo(0.79667, 4);
+    expect(focusLabel(parseManifest(wizard, 'https://x.org/'), ['Human', 'AI'])).toBe(1);
+  });
+
+  it('decides against the named threshold', () => {
+    const m = parseManifest(wizard, 'https://x.org/');
+    expect(decide(m, ['Human', 'AI'], [0.3, 0.7])).toMatchObject({ positive: true, point: '1 in 1,000 false positives' });
+    expect(decide(m, ['Human', 'AI'], [0.3, 0.7], '1 in 10,000 false positives')).toMatchObject({ positive: false, otherwise: 'Human' });
+  });
+});
+
+describe('head', () => {
+  it('pools, applies layers and activates', () => {
+    const hidden = new Float32Array([1, 2, 3, 4, 100, 100]); // 1 text, 3 tokens, dim 2; last token is padding
+    const [v] = pool(hidden, [1, 1, 0], [1, 3, 2], 'mean');
+    expect(Array.from(v)).toEqual([2, 3]);
+    expect(Array.from(pool(hidden, [1, 1, 0], [1, 3, 2], 'cls')[0])).toEqual([1, 2]);
+    const y = applyLayers(v, [{ w: new Float32Array([1, -1]), b: new Float32Array([0.5]), out: 1, in: 2, activation: 'none' }]);
+    expect(y[0]).toBeCloseTo(-0.5);
+    const [neg, pos] = activate(y, 'sigmoid');
+    expect(neg + pos).toBeCloseTo(1);
+    expect(activate([0, Math.log(3)], 'softmax')[1]).toBeCloseTo(0.75);
+  });
+});
+
+describe('safetensors', () => {
+  function file(): Uint8Array {
+    const head = new Float32Array([1, 2, 3]);
+    const emb = new Uint16Array([0x3c00, 0xc000, 0x3c00, 0xc000, 0, 0]); // fp16 [6, 1] (1, -2, ...)
+    const header = JSON.stringify({
+      __metadata__: { format: 'pt' },
+      'encoder.emb': { dtype: 'F16', shape: [3, 2], data_offsets: [0, 12] },
+      'head.weight': { dtype: 'F32', shape: [1, 2], data_offsets: [12, 20] },
+      'head.bias': { dtype: 'F32', shape: [1], data_offsets: [20, 24] },
+    });
+    const h = new TextEncoder().encode(header);
+    const out = new Uint8Array(8 + h.length + 24);
+    new DataView(out.buffer).setBigUint64(0, BigInt(h.length), true);
+    out.set(h, 8);
+    out.set(new Uint8Array(emb.buffer), 8 + h.length);
+    out.set(new Uint8Array(head.buffer), 8 + h.length + 12);
+    return out;
+  }
+
+  for (const ranges of [true, false]) {
+    it(`reads named tensors ${ranges ? 'with' : 'without'} Range support`, async () => {
+      const bytes = file();
+      const requests: string[] = [];
+      const fake = async (_: string, init?: RequestInit) => {
+        const r = (init?.headers as Record<string, string>)?.Range ?? '';
+        requests.push(r);
+        const m = /bytes=(\d+)-(\d+)/.exec(r);
+        if (!ranges || !m) return new Response(bytes.slice(), { status: 200 });
+        return new Response(bytes.slice(+m[1], Math.min(+m[2] + 1, bytes.length)), { status: 206 });
+      };
+      const f = await SafetensorsFile.open('https://x.org/c.safetensors', fake);
+      const layers = pickLayers(f, { weights: '' }, 2);
+      expect(layers).toEqual([{ weight: 'head.weight', bias: 'head.bias' }]);
+      expect(Array.from((await f.read('head.weight')).data)).toEqual([1, 2]);
+      expect(Array.from((await f.read('encoder.emb')).data)).toEqual([1, -2, 1, -2, 0, 0]);
+      expect(requests).toHaveLength(ranges ? 3 : 1);
+    });
+  }
+});

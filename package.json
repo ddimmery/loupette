@@ -6,7 +6,8 @@
     "dev": "node scripts/copy-ort.mjs && astro dev",
     "build": "node scripts/copy-ort.mjs && astro build && node scripts/build-sw.mjs",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "test": "vitest run"
   },
   "repository": {
     "type": "git",
@@ -23,7 +24,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "private": true,
   "type": "module",
