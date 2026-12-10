@@ -1,8 +1,9 @@
 ---
-// A loupe: a ring with a short handle.
+// A jeweler's loupe, barrel and lens, reading two score bars. See src/lib/mark.ts.
+import { MARK_BARREL, MARK_BARS, MARK_BAR_WIDTH } from '../lib/mark';
 const { size = 20 } = Astro.props;
 ---
-<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true">
-  <circle cx="10" cy="10" r="6.5" />
-  <path d="M15 15l6 6" />
+<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+  <path d={MARK_BARREL} fill="currentColor" fill-rule="evenodd" />
+  <path d={MARK_BARS} fill="none" stroke="currentColor" stroke-width={MARK_BAR_WIDTH} stroke-linecap="round" />
 </svg>

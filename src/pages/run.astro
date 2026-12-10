@@ -38,13 +38,22 @@ import Base from '../layouts/Base.astro';
     <ol id="results" class="results" aria-label="Results" hidden></ol>
     <p id="windows" class="windows muted" hidden></p>
     <div id="share" class="share" hidden>
-      <button id="save" class="button button--quiet" type="button">Save report</button>
-      <button id="copy-image" class="button button--quiet" type="button">Copy image</button>
-      <label class="share__text"><input id="include-text" type="checkbox" /> Include text</label>
-      <p class="share__note muted">
-        An image with the scores, the model's exact settings and a SHA-256 hash of the text, made on this device.
-        Anyone can check it at <a href="/verify">/verify</a>. The text is in the image only if you include it.
-      </p>
+      <figure class="share__image">
+        <button id="thumb" class="share__thumb" type="button" aria-describedby="thumb-hint">
+          <img id="thumb-img" alt="Report image" />
+          <span id="thumb-status" class="share__status" aria-live="polite"></span>
+        </button>
+        <figcaption>
+          <span id="thumb-hint" class="muted">Click to copy</span> · <a id="download" href="#">Download</a>
+        </figcaption>
+      </figure>
+      <div class="share__about">
+        <label class="share__text"><input id="include-text" type="checkbox" /> Include text</label>
+        <p class="share__note muted">
+          An image with the scores, the model's exact settings and a SHA-256 hash of the text, made on this device.
+          Anyone can check it at <a href="/verify">/verify</a>. The text is in the image only if you include it.
+        </p>
+      </div>
     </div>
   </div>
 
@@ -254,6 +263,7 @@ import Base from '../layouts/Base.astro';
       $('windows').hidden = r.windows < 2;
       $('windows').textContent = `Scored as ${r.windows} windows.`;
       $('share').hidden = false;
+      void refreshImage();
     }
     point.addEventListener('change', () => last && render(last));
 
@@ -281,39 +291,54 @@ import Base from '../layouts/Base.astro';
       return { blob: await reportImage(rep, token ? verifyUrl(token) : null), report: rep };
     }
 
-    const flash = (b: HTMLButtonElement, text: string) => {
-      const was = b.dataset.label ?? (b.dataset.label = b.textContent!);
-      b.textContent = text;
-      setTimeout(() => (b.textContent = was), 1600);
-    };
-
-    const save = $<HTMLButtonElement>('save');
-    save.addEventListener('click', async () => {
+    // The report image for the current result, remade when the result, the
+    // threshold or "Include text" changes. Kept ready so a click can copy it.
+    let image: { blob: Blob; url: string; name: string } | null = null;
+    let imageRun = 0;
+    const thumb = $<HTMLButtonElement>('thumb');
+    const thumbImg = $<HTMLImageElement>('thumb-img');
+    const download = $<HTMLAnchorElement>('download');
+    async function refreshImage() {
       if (!last) return;
-      save.disabled = true;
+      const run = ++imageRun;
+      thumb.setAttribute('aria-busy', 'true');
       try {
         const { blob, report: rep } = await report();
-        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `loupette-${rep.id}.png` });
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+        if (run !== imageRun) return;
+        if (image) URL.revokeObjectURL(image.url);
+        image = { blob, url: URL.createObjectURL(blob), name: `loupette-${rep.id}.png` };
+        thumbImg.src = image.url;
+        download.href = image.url;
+        download.download = image.name;
       } catch (err) {
-        flash(save, 'Could not save');
         console.error(err);
       } finally {
-        save.disabled = false;
+        if (run === imageRun) thumb.removeAttribute('aria-busy');
       }
-    });
+    }
+    $('include-text').addEventListener('change', () => void refreshImage());
 
-    const copyImage = $<HTMLButtonElement>('copy-image');
-    if (typeof ClipboardItem === 'undefined') copyImage.hidden = true;
-    copyImage.addEventListener('click', async () => {
-      if (!last) return;
+    const canCopy = typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write;
+    if (!canCopy) $('thumb-hint').textContent = 'Click to download';
+    let statusTimer = 0;
+    const thumbStatus = (msg: string) => {
+      const el = $('thumb-status');
+      el.textContent = msg;
+      thumb.dataset.status = '';
+      clearTimeout(statusTimer);
+      statusTimer = window.setTimeout(() => {
+        el.textContent = '';
+        delete thumb.dataset.status;
+      }, 1600);
+    };
+    thumb.addEventListener('click', async () => {
+      if (!image) return;
+      if (!canCopy) return download.click();
       try {
-        // Pass a promise, so Safari still sees the click as the reason for the write.
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': report().then((x) => x.blob) })]);
-        flash(copyImage, 'Copied');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': image.blob })]);
+        thumbStatus('Copied to clipboard');
       } catch (err) {
-        flash(copyImage, 'Copy failed');
+        thumbStatus('Could not copy');
         console.error(err);
       }
     });
@@ -394,10 +419,26 @@ import Base from '../layouts/Base.astro';
   .results :global(.results__score) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
   .windows { margin-top: 1rem; font-size: var(--step--1); }
 
-  .share { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
-  .share__text { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 400; color: var(--ink-soft); margin-left: 0.4rem; cursor: pointer; }
+  .share { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1.25rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+  .share__image { margin: 0; display: grid; gap: 0.4rem; justify-items: start; font-size: var(--step--1); }
+  .share__thumb {
+    position: relative; display: block; width: 14rem; padding: 0; overflow: hidden; font: inherit;
+    border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper-raised); cursor: copy;
+  }
+  .share__thumb:hover { border-color: var(--accent); }
+  .share__thumb:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .share__thumb[aria-busy] img { opacity: 0.5; }
+  .share__thumb img { display: block; width: 100%; height: auto; }
+  .share__thumb img:not([src]) { visibility: hidden; aspect-ratio: 1200 / 630; }
+  .share__status {
+    position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; color: var(--ink);
+    background: color-mix(in srgb, var(--paper) 85%, transparent); opacity: 0; transition: opacity 0.15s;
+  }
+  .share__thumb[data-status] .share__status { opacity: 1; }
+  .share__about { flex: 1 1 14rem; display: grid; gap: 0.4rem; }
+  .share__text { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 400; color: var(--ink-soft); cursor: pointer; }
   .share__text input { accent-color: var(--accent); }
-  .share__note { flex-basis: 100%; font-size: var(--step--1); margin-top: 0.2rem; }
+  .share__note { font-size: var(--step--1); margin: 0; }
 
   .empty { padding-block: 4rem; display: grid; gap: 0.5rem; }
 
