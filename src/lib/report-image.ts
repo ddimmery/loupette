@@ -285,7 +285,6 @@ function layout(ctx: CanvasRenderingContext2D, r: Report, link: string | null, t
   const meta = [
     `${r.text.chars.toLocaleString('en')} characters · ${r.text.windows} window${r.text.windows === 1 ? '' : 's'}`,
     formatDate(r.created),
-    'Text never left the browser.',
   ];
   let by = H - PAD_Y - meta.length * 22 - 64;
   text('Report ID', SIDE_X, by, sans(15), t.muted);

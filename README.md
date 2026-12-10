@@ -32,8 +32,9 @@ classifiers, or a base encoder with a small fine-tuned head in a
 
 ### Reports
 
-After classifying, **Save report** (or **Copy image**) makes a PNG that
-records the result so others can check it. It is drawn in the browser; nothing
+After classifying, a thumbnail of the report image appears: click it to copy
+the PNG, or use **Download**. The image records the result so others can
+check it. It is drawn in the browser; nothing
 is uploaded.
 
 - **Text SHA-256**: the hash of the exact text classified (after trimming), the
