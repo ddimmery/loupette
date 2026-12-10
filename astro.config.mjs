@@ -1,5 +1,17 @@
 // @ts-check
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'astro/config';
+
+// The build that made a report, recorded in it: the deploy's commit, else git's.
+function commit() {
+  const env = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
+  if (env) return env.slice(0, 12);
+  try {
+    return execSync('git rev-parse --short=12 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'dev';
+  }
+}
 
 export default defineConfig({
   site: 'https://loupette.pages.dev',
@@ -9,6 +21,7 @@ export default defineConfig({
   trailingSlash: 'never',
   build: { format: 'file', inlineStylesheets: 'always' },
   vite: {
+    define: { __LOUPETTE_COMMIT__: JSON.stringify(commit()) },
     resolve: {
       // onnxruntime-web otherwise bundles its 27 MB WebGPU .wasm into _astro/,
       // over Cloudflare Pages' 25 MiB file limit. With this condition it loads

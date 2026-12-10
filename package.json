@@ -22,7 +22,8 @@
     "@fontsource/monaspace-argon": "^5.3.1",
     "@huggingface/tokenizers": "^0.2.0",
     "@huggingface/transformers": "^4.3.2",
-    "astro": "^7.4.14"
+    "astro": "^7.4.14",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

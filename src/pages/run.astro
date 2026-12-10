@@ -37,6 +37,15 @@ import Base from '../layouts/Base.astro';
     <div id="verdict" class="verdict" hidden></div>
     <ol id="results" class="results" aria-label="Results" hidden></ol>
     <p id="windows" class="windows muted" hidden></p>
+    <div id="share" class="share" hidden>
+      <button id="save" class="button button--quiet" type="button">Save report</button>
+      <button id="copy-image" class="button button--quiet" type="button">Copy image</button>
+      <label class="share__text"><input id="include-text" type="checkbox" /> Include text</label>
+      <p class="share__note muted">
+        An image with the scores, the model's exact settings and a SHA-256 hash of the text, made on this device.
+        Anyone can check it at <a href="/verify">/verify</a>. The text is in the image only if you include it.
+      </p>
+    </div>
   </div>
 
   <div id="empty" class="empty" hidden>
@@ -53,8 +62,11 @@ import Base from '../layouts/Base.astro';
   import type { Manifest } from '../lib/manifest';
   import { addRecent } from '../lib/recent';
   import { resolveSource } from '../lib/source';
-  import { decide } from '../lib/text';
-  import { Classifier } from '../lib/classifier';
+  import { decide, describeVerdict } from '../lib/text';
+  import { Classifier, type Ready } from '../lib/classifier';
+  import { hubRefs, modelCommit, pinManifest, resolvePins } from '../lib/pin';
+  import { linkToken, makeReport, verifyUrl, type Report } from '../lib/report';
+  import { reportImage } from '../lib/report-image';
   import type { Classified } from '../lib/protocol';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -97,7 +109,7 @@ import Base from '../layouts/Base.astro';
     }
   }
 
-  function start(config: Config, manifest: Manifest) {
+  async function start(config: Config, manifest: Manifest) {
     const name = displayName(config, manifest);
     document.title = `${name} · Loupette`;
     $('title').textContent = name;
@@ -160,8 +172,19 @@ import Base from '../layouts/Base.astro';
     const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
     let ready = false;
     let labels: string[] = [];
+    let info: Ready | null = null;
 
-    const classifier = new Classifier(manifest, config.device, config.dtype, {
+    // Load the commits that branches point to now, so a report names exactly
+    // the weights that ran.
+    statusText.textContent = 'Checking model version…';
+    const found = hubRefs(manifest);
+    const resolved = await resolvePins(found.refs);
+    const pins = resolved.pins;
+    const unpinned = [...found.unpinned, ...resolved.unpinned];
+    const pinned = modelCommit(manifest, pins);
+    statusText.textContent = 'Loading model…';
+
+    const classifier = new Classifier(pinManifest(manifest, pins), config.device, config.dtype, {
       onProgress(stage, loaded, total) {
         if (!total) return;
         meter.hidden = false;
@@ -169,12 +192,15 @@ import Base from '../layouts/Base.astro';
         const what = stage === 'runtime' ? 'Loading runtime' : 'Downloading model';
         statusText.textContent = `${what}… ${mb(loaded)} / ${mb(total)} MB`;
       },
-      onReady(device, l, check) {
+      onReady(r) {
+        const { device, check } = r;
         ready = true;
-        labels = l;
+        info = r;
+        labels = r.labels;
         meter.hidden = true;
         status.dataset.state = 'ready';
-        statusText.textContent = `Ready, running on ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}`;
+        statusText.textContent =
+          `Ready, running on ${device === 'webgpu' ? 'WebGPU' : 'WebAssembly'}` + (pinned ? `, model version ${pinned.slice(0, 7)}` : '');
         submit.disabled = !text.value.trim();
         if (check && check.maxDiff > 0.01) {
           const el = $('check');
@@ -202,6 +228,7 @@ import Base from '../layouts/Base.astro';
     });
 
     let last: Classified | null = null;
+    let lastText = '';
     function render(r: Classified) {
       const sorted = [...r.scores].sort((a, b) => b.score - a.score);
       results.replaceChildren(
@@ -222,14 +249,74 @@ import Base from '../layouts/Base.astro';
         verdict.dataset.positive = String(v.positive);
         verdict.innerHTML = '<strong></strong> <span class="muted"></span>';
         verdict.querySelector('strong')!.textContent = v.positive ? v.label : v.otherwise;
-        verdict.querySelector('span')!.textContent =
-          `${v.label} score ${v.score.toFixed(4)} is ${v.positive ? 'at or above' : 'below'} the threshold ${v.threshold.toFixed(4)}` +
-          (v.point === String(v.threshold) ? '.' : ` (${v.point}).`);
+        verdict.querySelector('span')!.textContent = describeVerdict(v);
       }
       $('windows').hidden = r.windows < 2;
       $('windows').textContent = `Scored as ${r.windows} windows.`;
+      $('share').hidden = false;
     }
     point.addEventListener('change', () => last && render(last));
+
+    // Reports: made here from the last result; only the image leaves, and only
+    // where the person sends it.
+    async function report(): Promise<{ blob: Blob; report: Report }> {
+      const r = last!;
+      const v = decide(manifest, labels, r.scores.map((s) => s.score), point.value || undefined);
+      const rep = await makeReport({
+        config: toFragment(config),
+        name,
+        manifest,
+        pins,
+        unpinned,
+        device: info!.device,
+        dtype: info!.dtype,
+        runtime: info!.runtime,
+        text: lastText,
+        windows: r.windows,
+        scores: r.scores,
+        verdict: v,
+      });
+      if ($<HTMLInputElement>('include-text').checked) rep.text.content = lastText;
+      const token = linkToken(rep);
+      return { blob: await reportImage(rep, token ? verifyUrl(token) : null), report: rep };
+    }
+
+    const flash = (b: HTMLButtonElement, text: string) => {
+      const was = b.dataset.label ?? (b.dataset.label = b.textContent!);
+      b.textContent = text;
+      setTimeout(() => (b.textContent = was), 1600);
+    };
+
+    const save = $<HTMLButtonElement>('save');
+    save.addEventListener('click', async () => {
+      if (!last) return;
+      save.disabled = true;
+      try {
+        const { blob, report: rep } = await report();
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `loupette-${rep.id}.png` });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      } catch (err) {
+        flash(save, 'Could not save');
+        console.error(err);
+      } finally {
+        save.disabled = false;
+      }
+    });
+
+    const copyImage = $<HTMLButtonElement>('copy-image');
+    if (typeof ClipboardItem === 'undefined') copyImage.hidden = true;
+    copyImage.addEventListener('click', async () => {
+      if (!last) return;
+      try {
+        // Pass a promise, so Safari still sees the click as the reason for the write.
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': report().then((x) => x.blob) })]);
+        flash(copyImage, 'Copied');
+      } catch (err) {
+        flash(copyImage, 'Copy failed');
+        console.error(err);
+      }
+    });
 
     let latest = 0;
     $<HTMLFormElement>('form').addEventListener('submit', async (e) => {
@@ -243,6 +330,7 @@ import Base from '../layouts/Base.astro';
         const r = await classifier.classify(input);
         if (run !== latest) return;
         last = r;
+        lastText = input;
         render(r);
       } catch (err) {
         status.dataset.state = 'error';
@@ -305,6 +393,11 @@ import Base from '../layouts/Base.astro';
   .results :global(li:first-child .results__bar span) { background: var(--accent); }
   .results :global(.results__score) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
   .windows { margin-top: 1rem; font-size: var(--step--1); }
+
+  .share { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+  .share__text { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 400; color: var(--ink-soft); margin-left: 0.4rem; cursor: pointer; }
+  .share__text input { accent-color: var(--accent); }
+  .share__note { flex-basis: 100%; font-size: var(--step--1); margin-top: 0.2rem; }
 
   .empty { padding-block: 4rem; display: grid; gap: 0.5rem; }
 

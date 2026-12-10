@@ -1,0 +1,338 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Verify a report · Loupette" description="Check a Loupette report: which model ran, with which settings, on which text. Everything is checked on this device.">
+  <div class="intro">
+    <h1>Verify a report</h1>
+    <p class="muted">
+      Open a Loupette report image, or follow the link in its QR code. Everything is checked on this device;
+      neither the image nor the text is uploaded.
+    </p>
+  </div>
+
+  <label id="drop" class="drop">
+    <input id="file" type="file" accept="image/png" class="visually-hidden" />
+    <span>Drop a report image here, or <u>choose one</u></span>
+  </label>
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <section id="report" hidden>
+    <h2 class="section-label">Report <span id="r-id" class="mono"></span></h2>
+    <p id="r-name" class="name"></p>
+    <div id="verdict" class="verdict" hidden></div>
+    <ol id="results" class="results" aria-label="Scores in the report"></ol>
+
+    <dl id="facts" class="facts"></dl>
+
+    <h2 class="section-label">Checks</h2>
+    <ul id="checks" class="checks"></ul>
+
+    <div class="field text-field">
+      <label for="text">Text</label>
+      <textarea id="text" placeholder="Paste the text the report is about"></textarea>
+      <p class="hint">Hashed here as you type. Leading and trailing whitespace is ignored, as when classifying.</p>
+    </div>
+    <p id="text-check" class="check-line" hidden></p>
+
+    <div class="actions">
+      <button id="reproduce" class="button" type="button" disabled>Reproduce the scores</button>
+      <a id="open" class="button button--quiet" hidden>Open the model</a>
+    </div>
+    <p id="repro" class="repro muted" role="status" aria-live="polite" hidden></p>
+  </section>
+</Base>
+
+<script>
+  import { DTYPES, type Dtype } from '../lib/config';
+  import { Classifier } from '../lib/classifier';
+  import { parseManifest, type Manifest } from '../lib/manifest';
+  import { modelCommit, pinManifest } from '../lib/pin';
+  import { checkReport, fromLinkToken, isLinkToken, groupHex, parseReport, PNG_KEYWORD, readPngText, settingsHash, settingsOf, sha256Hex, type Report } from '../lib/report';
+  import { deviceName, formatDate } from '../lib/report-image';
+  import { resolveSource } from '../lib/source';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  addEventListener('hashchange', () => location.reload());
+
+  let rep: Report | null = null;
+  /** The declared manifest, once it is known to match the report's settings hash. */
+  let manifest: Manifest | null = null;
+  let textOk = false;
+
+  function fail(message: string) {
+    $('report').hidden = true;
+    rep = null;
+    $('error').textContent = message;
+    $('error').hidden = false;
+  }
+
+  if (isLinkToken(location.hash)) {
+    try {
+      show(fromLinkToken(location.hash));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+
+  async function openFile(file: File) {
+    $('error').hidden = true;
+    const text = readPngText(new Uint8Array(await file.arrayBuffer()), PNG_KEYWORD);
+    if (!text) return fail(`${file.name} has no Loupette report in it. Reports are PNG images saved from Loupette; copies that were resized or re-encoded (as by some chat apps) lose it.`);
+    try {
+      history.replaceState(null, '', location.pathname);
+      show(parseReport(text));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+
+  const drop = $('drop');
+  $<HTMLInputElement>('file').addEventListener('change', (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) openFile(f);
+  });
+  drop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    drop.dataset.over = 'true';
+  });
+  drop.addEventListener('dragleave', () => delete drop.dataset.over);
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    delete drop.dataset.over;
+    const f = e.dataTransfer?.files[0];
+    if (f) openFile(f);
+  });
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]) {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children);
+    return e;
+  }
+
+  function check(ok: boolean | null, text: string): HTMLLIElement {
+    const li = el('li', { textContent: text });
+    li.dataset.ok = ok === null ? 'unknown' : String(ok);
+    return li;
+  }
+
+  async function show(r: Report) {
+    $('error').hidden = true;
+    rep = r;
+    manifest = null;
+    $('report').hidden = false;
+    $('r-id').textContent = groupHex(r.id).replace(/ /g, '-');
+    $('r-name').textContent = r.name || new URLSearchParams(r.config).get('model') || 'Model embedded in the report image';
+
+    // Verdict and scores, as reported.
+    const verdict = $('verdict');
+    verdict.hidden = !r.verdict;
+    if (r.verdict) {
+      const v = r.verdict;
+      verdict.dataset.positive = String(v.positive);
+      verdict.replaceChildren(
+        el('strong', { textContent: v.positive ? v.label : v.otherwise }),
+        ' ',
+        el('span', { className: 'muted', textContent: `${v.label} ${v.positive ? '≥' : '<'} ${v.threshold}${v.point !== String(v.threshold) ? ` (${v.point})` : ''}` }),
+      );
+    }
+    $('results').replaceChildren(
+      ...[...r.scores]
+        .sort((a, b) => b.score - a.score)
+        .map(({ label, score }) => {
+          const bar = el('span', { className: 'results__bar' }, el('span'));
+          (bar.firstChild as HTMLElement).style.width = `${score * 100}%`;
+          return el('li', {}, el('span', { className: 'results__label', textContent: label }), bar, el('span', { className: 'results__score', textContent: score < 1e-3 && score > 0 ? score.toExponential(2) : score.toPrecision(5) }));
+        }),
+    );
+
+    // What ran.
+    const s = r.settings;
+    const source = new URLSearchParams(r.config).get('model');
+    const m = s.manifest ? parseManifest(s.manifest) : null;
+    const commit = m ? modelCommit(m, s.pins) : Object.values(s.pins)[0];
+    const facts: [string, string, boolean?][] = [
+      ['Model', source ?? (m?.model ?? '(embedded in the image)'), true],
+      ['Version', commit ?? (s.unpinned.length ? `not pinned: ${s.unpinned.join(', ')}` : '—'), !!commit],
+      ...Object.entries(s.pins)
+        .filter(([, sha]) => sha !== commit)
+        .map(([ref, sha]) => [ref.replace(/@.*/, ''), sha, true] as [string, string, boolean]),
+      ['Ran on', `${deviceName(s.device)} · ${s.dtype}`],
+      ['Runtime', `transformers.js ${s.runtime.transformers} · ONNX Runtime ${s.runtime.ort}`],
+      ['Made', `${formatDate(r.created)} · Loupette ${r.app}`],
+      ['Text', `${r.text.chars.toLocaleString('en')} characters · ${r.text.windows} window${r.text.windows === 1 ? '' : 's'}`],
+      ['Text SHA-256', r.text.sha256, true],
+      ['Settings SHA-256', r.settings_sha256, true],
+    ];
+    $('facts').replaceChildren(...facts.flatMap(([k, v, isMono]) => [el('dt', { textContent: k }), el('dd', { textContent: v, className: isMono ? 'mono' : '' })]));
+
+    const open = $<HTMLAnchorElement>('open');
+    open.hidden = !r.config;
+    open.href = `/run#${r.config}`;
+
+    // Checks that need no text.
+    const checks = $('checks');
+    const c = await checkReport(r);
+    const items = [check(c.id, c.id ? 'The report ID matches its contents.' : 'The report has been altered: its ID does not match its contents.')];
+    if (c.settings !== null) {
+      items.push(check(c.settings, c.settings ? 'The settings match their hash.' : 'The settings have been altered: they do not match their hash.'));
+      if (c.settings) manifest = m;
+    }
+    checks.replaceChildren(...items);
+    if (c.settings === null) {
+      if (!source) checks.append(check(null, 'This link has no model description. Open the report image to check the settings.'));
+      else {
+        const pending = check(null, 'Reading the model description…');
+        checks.append(pending);
+        try {
+          const { manifest: now } = await resolveSource(source);
+          const same = (await settingsHash(settingsOf(now, s))) === r.settings_sha256;
+          if (same) manifest = now;
+          pending.replaceWith(
+            check(
+              same,
+              same
+                ? 'The model description today matches the settings hash.'
+                : 'The model description has changed since this report was made. Open the report image to check the settings it used.',
+            ),
+          );
+        } catch (e) {
+          pending.replaceWith(check(null, `Could not read the model description: ${(e as Error).message}`));
+        }
+      }
+    }
+    if (s.unpinned.length) checks.append(check(null, 'Some model files were not pinned to a version, so they may have changed since.'));
+
+    const text = $<HTMLTextAreaElement>('text');
+    if (r.text.content != null) text.value = r.text.content;
+    await checkText();
+  }
+
+  async function checkText() {
+    if (!rep) return;
+    const value = $<HTMLTextAreaElement>('text').value.trim();
+    const line = $('text-check');
+    if (!value) {
+      line.hidden = true;
+      textOk = false;
+    } else {
+      const h = await sha256Hex(value);
+      textOk = h === rep.text.sha256;
+      line.hidden = false;
+      line.dataset.ok = String(textOk);
+      line.textContent = textOk
+        ? `This is the text the report was made from${rep.text.content != null ? ' (included in the image)' : ''}.`
+        : `This text does not match the report. Its SHA-256 is ${groupHex(h.slice(0, 16))}…`;
+    }
+    $<HTMLButtonElement>('reproduce').disabled = !(textOk && manifest);
+  }
+  $('text').addEventListener('input', checkText);
+
+  let classifier: Classifier | null = null;
+  $('reproduce').addEventListener('click', () => {
+    if (!rep || !manifest || !textOk) return;
+    const r = rep;
+    const s = r.settings;
+    const text = $<HTMLTextAreaElement>('text').value.trim();
+    const out = $('repro');
+    const button = $<HTMLButtonElement>('reproduce');
+    button.disabled = true;
+    out.hidden = false;
+    out.textContent = 'Loading model…';
+    classifier?.terminate();
+    const dtype = ((DTYPES as readonly string[]).includes(s.dtype) ? s.dtype : 'auto') as Dtype;
+    classifier = new Classifier(pinManifest(manifest, s.pins), 'auto', dtype, {
+      onProgress(stage, loaded, total) {
+        if (total) out.textContent = `${stage === 'runtime' ? 'Loading runtime' : 'Downloading model'}… ${Math.round((100 * loaded) / total)}%`;
+      },
+      async onReady(info) {
+        out.textContent = 'Classifying…';
+        try {
+          const got = await classifier!.classify(text);
+          let diff = 0;
+          for (const { label, score } of r.scores) {
+            const g = got.scores.find((x) => x.label === label)?.score;
+            diff = Math.max(diff, g === undefined ? Infinity : Math.abs(g - score));
+          }
+          const differs = [
+            info.device !== s.device && `${deviceName(info.device)} here, ${deviceName(s.device)} in the report`,
+            info.dtype !== s.dtype && `${info.dtype} here, ${s.dtype} in the report`,
+            (info.runtime.transformers !== s.runtime.transformers || info.runtime.ort !== s.runtime.ort) && 'a different runtime version',
+          ].filter(Boolean);
+          out.dataset.ok = String(diff < 1e-3);
+          out.textContent =
+            (diff < 1e-6
+              ? 'Reproduced: the scores are the same as in the report.'
+              : diff < 1e-3
+                ? `Reproduced: the scores are within ${diff.toExponential(1)} of the report.`
+                : `Not reproduced: the scores differ from the report by up to ${diff.toFixed(4)}.`) +
+            (differs.length ? ` Note: ${differs.join('; ')}, which can change scores slightly.` : '');
+        } catch (e) {
+          out.textContent = (e as Error).message;
+        } finally {
+          button.disabled = false;
+          classifier?.terminate();
+          classifier = null;
+        }
+      },
+      onError(message) {
+        out.textContent = message;
+        button.disabled = false;
+      },
+    });
+  });
+</script>
+
+<style>
+  .intro { padding-top: 2.5rem; display: grid; gap: 0.4rem; }
+  .drop {
+    display: grid; place-items: center; margin-top: 1.5rem; padding: 2rem 1rem; text-align: center;
+    border: 1.5px dashed var(--rule-strong); border-radius: var(--radius); color: var(--ink-soft);
+    font-weight: 400; font-size: var(--step-0); cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  .drop:hover, .drop[data-over] { background: var(--paper-raised); border-color: var(--accent); }
+  .error { margin-top: 1rem; color: var(--accent); font-size: var(--step--1); }
+
+  #report { margin-top: 2.5rem; }
+  .section-label { margin-top: 2rem; }
+  .section-label:first-child { margin-top: 0; }
+  .section-label .mono { text-transform: none; letter-spacing: 0.02em; color: var(--ink); margin-left: 0.4rem; }
+  .name { font-size: var(--step-1); font-weight: 700; margin-top: 0.4rem; overflow-wrap: anywhere; }
+
+  .verdict { margin-top: 1rem; padding: 0.9rem 1rem; border-radius: var(--radius); background: var(--paper-raised); }
+  .verdict :global(strong) { font-size: var(--step-1); }
+  .verdict[data-positive='true'] :global(strong) { color: var(--accent); }
+  .verdict :global(span) { font-size: var(--step--1); margin-left: 0.4rem; }
+
+  .results { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+  .results :global(li) { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 5rem; align-items: center; gap: 1rem; }
+  .results :global(.results__label) { font-weight: 700; overflow-wrap: anywhere; }
+  .results :global(.results__bar) { height: 0.5rem; background: var(--paper-raised); border-radius: 999px; overflow: hidden; }
+  .results :global(.results__bar span) { display: block; height: 100%; background: var(--bar); border-radius: inherit; }
+  .results :global(li:first-child .results__bar span) { background: var(--accent); }
+  .results :global(.results__score) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.25rem; margin: 1.75rem 0 0; font-size: var(--step--1); }
+  .facts :global(dt) { color: var(--ink-muted); }
+  .facts :global(dd) { margin: 0; overflow-wrap: anywhere; }
+  .facts :global(dd.mono) { font-size: 0.82rem; padding-top: 0.12rem; }
+
+  .checks { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.35rem; font-size: var(--step--1); }
+  .checks :global(li), .check-line, .repro[data-ok] { padding-left: 1.5rem; position: relative; }
+  .checks :global(li)::before, .check-line::before, .repro[data-ok]::before { position: absolute; left: 0; font-weight: 700; }
+  .checks :global(li[data-ok='true'])::before, .check-line[data-ok='true']::before, .repro[data-ok='true']::before { content: '✓'; color: var(--ink); }
+  .checks :global(li[data-ok='false'])::before, .check-line[data-ok='false']::before, .repro[data-ok='false']::before { content: '✗'; color: var(--accent); }
+  .checks :global(li[data-ok='unknown'])::before { content: '·'; color: var(--ink-muted); }
+  .checks :global(li[data-ok='false']), .check-line[data-ok='false'] { color: var(--accent); }
+
+  .text-field { margin-top: 2rem; }
+  .text-field textarea { min-height: 8rem; }
+  .check-line { margin-top: 0.6rem; font-size: var(--step--1); overflow-wrap: anywhere; }
+  .repro { margin-top: 1rem; font-size: var(--step--1); }
+
+  @media (max-width: 30rem) {
+    .results :global(li) { grid-template-columns: 1fr 4.5rem; }
+    .results :global(.results__bar) { grid-column: 1 / -1; grid-row: 2; }
+    .facts { grid-template-columns: 1fr; }
+    .facts :global(dd) { margin-bottom: 0.4rem; }
+  }
+</style>

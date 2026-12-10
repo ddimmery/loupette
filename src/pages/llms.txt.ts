@@ -11,6 +11,7 @@ const text = `# Loupette
 - [How to write loupette.json](/docs/loupette-json.md): step-by-step guide, field reference, errors and complete examples
 - [JSON Schema](/loupette.schema.json): machine-checkable definition of loupette.json
 - [Builder](/new): fill in a form to get a link and a loupette.json
+- [Verify](/verify): check a report image saved from a classification: model commit, settings hash, text hash, and a rerun of the scores
 
 ## Examples
 

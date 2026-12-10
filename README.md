@@ -30,6 +30,31 @@ classifiers, or a base encoder with a small fine-tuned head in a
 | `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
 | `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
 
+### Reports
+
+After classifying, **Save report** (or **Copy image**) makes a PNG that
+records the result so others can check it. It is drawn in the browser; nothing
+is uploaded.
+
+- **Text SHA-256**: the hash of the exact text classified (after trimming), the
+  same as `printf '%s' "$TEXT" | sha256sum`. The text itself is in the image
+  only if you tick **Include text**.
+- **Settings SHA-256**: the hash of everything else that decides the scores:
+  the manifest, the Hugging Face commit each file was loaded from, the device,
+  the precision and the runtime versions. Branches like `main` are resolved to
+  commits before loading (one request to the Hugging Face API, carrying only
+  the repository name), so the reported commit is the one that ran.
+- **Report ID**: 16 hex digits of a hash over both hashes, the scores, the time
+  and the Loupette build.
+
+The full report is embedded in the PNG as an `iTXt` chunk named
+`loupette-report`; a QR code links to `/verify#…` with the essentials (never
+the text) in the URL fragment. [`/verify`](https://loupette.pages.dev/verify)
+opens either, checks the ID and the settings hash, hashes pasted text locally,
+and can rerun the model at the pinned commit to reproduce the scores. Hashes of
+short or guessable texts can be confirmed by guessing, so share a report of a
+private text only with people who may know it.
+
 [docs/loupette-json.md](docs/loupette-json.md) is a step-by-step guide to
 writing `loupette.json`, written to be followed by people and AI assistants
 alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
@@ -67,9 +92,13 @@ src/lib/head.ts        pooling and linear head, run on the CPU
 src/lib/safetensors.ts reads named tensors with HTTP range requests
 src/lib/text.ts        preprocessing, windows, aggregation, verdicts
 src/lib/classifier.ts  page-side handle on the worker
+src/lib/pin.ts         Hugging Face branches -> commits, for loading and reports
+src/lib/report.ts      reports: hashes, /verify links, PNG metadata
+src/lib/report-image.ts draws a report as a PNG card (canvas, QR code)
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
 src/pages/new.astro    form that builds a manifest and link
+src/pages/verify.astro checks a report image or link
 tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/
 scripts/build-sw.mjs   writes dist/sw.js (offline app shell)

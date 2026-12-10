@@ -339,20 +339,29 @@ export function prune<T>(v: T): T {
   return v;
 }
 
-// Manifests embedded in links: base64url of the JSON, so a link is one opaque,
-// copy-safe token.
-export function encodeManifest(m: Manifest): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(compact(m)));
+// URL-safe base64 without padding, for tokens in links.
+export function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Throws on input that isn't base64. */
+export function fromBase64Url(token: string): Uint8Array {
+  const bin = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+// Manifests embedded in links: base64url of the JSON, so a link is one opaque,
+// copy-safe token.
+export function encodeManifest(m: Manifest): string {
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(compact(m))));
+}
+
 export function decodeManifest(token: string): Manifest {
   let json: string;
   try {
-    const bin = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
-    json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    json = new TextDecoder().decode(fromBase64Url(token));
   } catch {
     throw new ManifestError('The model description in this link is damaged.');
   }
