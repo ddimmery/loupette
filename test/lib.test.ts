@@ -8,6 +8,7 @@ import { configUrl, plan, resolveSource } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
 
 const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupette.json', import.meta.url), 'utf8'));
+const econAi = JSON.parse(readFileSync(new URL('../examples/econ-ai-detector/loupette.json', import.meta.url), 'utf8'));
 
 describe('manifest', () => {
   it('resolves relative URLs against the manifest', () => {
@@ -131,6 +132,16 @@ describe('text', () => {
     const w = windows(text, { words: 300, stride: 250, min_tail: 80 });
     expect(w.map((s) => s.split(' ').length)).toEqual([300, 175]);
     expect(windows(text.split(' ').slice(0, 380).join(' '), { words: 300, stride: 250, min_tail: 80 })).toHaveLength(1);
+  });
+
+  it("matches econ-ai-detector's normalize and windows", () => {
+    const econ = parseManifest(econAi, 'https://x.org/');
+    // Expected output from econ-ai-detector's Python preprocess.normalize.
+    const raw = "It cost $1,250.50 in 2019—about 3.5% “more” than it’s ``worth''\r\n\n\tthe eﬃcient ﬁrm − – x ٣ ＡＢ  end ";
+    expect(preprocess(raw, econ.preprocess)).toBe('It cost $0 in 0-about 0% "more" than it\'s ``worth\'\' the efficient firm - - x 0 AB end');
+    // Window sizes from its Python preprocess.windows on each example.
+    const sizes = econ.examples!.map((e) => windows(preprocess(e.text, econ.preprocess), econ.window).map((w) => w.split(' ').length));
+    expect(sizes).toEqual([[250, 176], [167], [250, 131], [250, 250, 250]]);
   });
 
   it('picks whole rows for second and max when there is a focus label', () => {

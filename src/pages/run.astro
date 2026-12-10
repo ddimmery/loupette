@@ -227,7 +227,7 @@ import Base from '../layouts/Base.astro';
           (v.point === String(v.threshold) ? '.' : ` (${v.point}).`);
       }
       $('windows').hidden = r.windows < 2;
-      $('windows').textContent = `Scored as ${r.windows} overlapping windows.`;
+      $('windows').textContent = `Scored as ${r.windows} windows.`;
     }
     point.addEventListener('change', () => last && render(last));
 

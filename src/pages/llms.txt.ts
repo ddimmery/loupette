@@ -15,6 +15,7 @@ const text = `# Loupette
 ## Examples
 
 - [wizard-boxer](https://github.com/ddimmery/loupette/tree/main/examples/wizard-boxer): fine-tuned ModernBERT detector ([open it](/run#model=ddimmery/wizard-boxer-v3)); encoder from Hugging Face plus a small safetensors head
+- [econ-ai-detector](https://github.com/ddimmery/loupette/tree/main/examples/econ-ai-detector): fine-tuned DistilRoBERTa classifier ([open it](/run#model=ddimmery/econ-ai-detector-v3)); a plain text-classification ONNX export with no head, and the neural half of a two-model rule
 - [Export script](https://github.com/ddimmery/loupette/blob/main/tools/export.py): turns a PyTorch checkpoint into a folder Loupette can load
 `;
 

@@ -38,6 +38,10 @@ alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
 ports an existing Python detector (Wizard Boxer v3), cleanup and windows
 included; open it at
 <https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v3>.
+[examples/econ-ai-detector](examples/econ-ai-detector) ports the neural
+half of Paul Goldsmith-Pinkham's economics-paper detector, a plain
+text-classification model with no separate head; open it at
+<https://loupette.pages.dev/run#model=ddimmery/econ-ai-detector-v3>.
 
 ## Development
 
