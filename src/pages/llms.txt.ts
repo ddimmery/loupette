@@ -14,7 +14,7 @@ const text = `# Loupette
 
 ## Examples
 
-- [wizard-boxer](https://github.com/ddimmery/loupette/tree/main/examples/wizard-boxer): encoder from Hugging Face plus a small safetensors head
+- [wizard-boxer](https://github.com/ddimmery/loupette/tree/main/examples/wizard-boxer): fine-tuned ModernBERT detector ([open it](/run#model=ddimmery/wizard-boxer-v3)); encoder from Hugging Face plus a small safetensors head
 - [Export script](https://github.com/ddimmery/loupette/blob/main/tools/export.py): turns a PyTorch checkpoint into a folder Loupette can load
 `;
 

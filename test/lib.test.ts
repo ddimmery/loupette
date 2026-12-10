@@ -11,7 +11,7 @@ const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupett
 
 describe('manifest', () => {
   it('resolves relative URLs against the manifest', () => {
-    const m = parseManifest(wizard, 'https://huggingface.co/o/n/resolve/main/loupette.json');
+    const m = parseManifest({ ...wizard, model: './', head: 'head.safetensors' }, 'https://huggingface.co/o/n/resolve/main/loupette.json');
     expect(m.model).toBe('https://huggingface.co/o/n/resolve/main/');
     expect(m.head!.weights).toBe('https://huggingface.co/o/n/resolve/main/head.safetensors');
     expect(m.window).toEqual({ words: 300, stride: 250, min_tail: 80, aggregate: 'second' });
@@ -85,9 +85,10 @@ describe('text', () => {
   const pre = parseManifest(wizard, 'https://x.org/').preprocess;
 
   it("matches wizard-boxer's normalize_text", () => {
-    // Expected output from wizard-boxer's Python normalize_text(mask_digits=True).
-    const raw = 'See [this](_URL_3_) at 11:40.\r\nIt cost $1,250.50 ``ok\'\' “quoted” it’s\n\n\n\nend.Next ＡＢ ٣';
-    expect(preprocess(raw, pre)).toBe('See this at 0:0.\nIt cost $0 "ok" "quoted" it\'s\n\nend. Next AB 0');
+    // Expected output from wizard-boxer v3's Python normalize_text(mask_digits=True, collapse_whitespace=True).
+    const raw =
+      'See [this](_URL_3_) at 11:40.\r\nIt cost $1,250.50 ``ok\'\' “quoted” it’s\n\n\n\nend.Next ＡＢ ٣\ninfor-\n  mation, a claim.12 Then "x".3 more';
+    expect(preprocess(raw, pre)).toBe('See this at 0:0. It cost $0 "ok" "quoted" it\'s end. Next AB 0 information, a claim. Then "x". more');
   });
 
   it('runs the other named steps and makes rules Unicode-aware', () => {
@@ -115,8 +116,9 @@ describe('text', () => {
 
   it('decides against the named threshold', () => {
     const m = parseManifest(wizard, 'https://x.org/');
-    expect(decide(m, ['Human', 'AI'], [0.3, 0.7])).toMatchObject({ positive: true, point: '1 in 1,000 false positives' });
-    expect(decide(m, ['Human', 'AI'], [0.3, 0.7], '1 in 10,000 false positives')).toMatchObject({ positive: false, otherwise: 'Human' });
+    expect(decide(m, ['Human', 'AI'], [0.1, 0.9])).toMatchObject({ positive: true, point: '1 in 1,000 false positives' });
+    expect(decide(m, ['Human', 'AI'], [0.3, 0.7])).toMatchObject({ positive: false, otherwise: 'Human' });
+    expect(decide(m, ['Human', 'AI'], [0.1, 0.9], '1 in 10,000 false positives')).toMatchObject({ positive: false, otherwise: 'Human' });
   });
 });
 

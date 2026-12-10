@@ -245,11 +245,14 @@ is one of:
 Always: the result is trimmed of leading and trailing whitespace after the
 last step.
 
-A full translation from wizard-boxer's Python:
+A full translation from wizard-boxer v3's Python (`normalize_text` with
+`mask_digits=True, collapse_whitespace=True`):
 
 ```python
 text = unicodedata.normalize("NFKC", text)
 text = text.replace("\r\n", "\n").replace("\r", "\n")
+text = re.sub(r"([A-Za-z])-\s*\n\s*([a-z])", r"\1\2", text)
+text = re.sub(r"(?<=[A-Za-z\)\"'])([.?!,;])(\d{1,3})(?=\s+[A-Z]|\s|$)", r"\1", text)
 text = re.sub(r"\[([^\]]+)\]\(_URL_\d+_\)", r"\1", text)
 text = re.sub(r"_URL_\d+_", "", text)
 text = re.sub(r"([a-z])\.([A-Z][a-z])", r"\1. \2", text)
@@ -257,20 +260,21 @@ text = text.replace("``", '"').replace("''", '"')
 text = text.replace("‘", "'").replace("’", "'")
 text = text.replace("“", '"').replace("”", '"')
 text = re.sub(r"\d+(?:[.,]\d+)*", "0", text)
-text = re.sub(r"\n{3,}", "\n\n", text)
-text = text.strip()
+text = re.sub(r"\s+", " ", text).strip()
 ```
 
 ```json
 "preprocess": [
   "nfkc",
   "newlines",
+  ["([A-Za-z])-\\s*\\n\\s*([a-z])", "$1$2"],
+  ["(?<=[A-Za-z)\"'])([.?!,;])(\\d{1,3})(?=\\s+[A-Z]|\\s|$)", "$1"],
   ["\\[([^\\]]+)\\]\\(_URL_\\d+_\\)", "$1"],
   ["_URL_\\d+_", ""],
   ["([a-z])\\.([A-Z][a-z])", "$1. $2"],
   "straight_quotes",
   "mask_digits",
-  "blank_lines"
+  "collapse_whitespace"
 ]
 ```
 
@@ -313,7 +317,7 @@ the others:
 ```json
 "decision": {
   "label": "AI",
-  "thresholds": { "1 in 1,000 false positives": 0.5, "1 in 10,000 false positives": 0.99613 }
+  "thresholds": { "1 in 1,000 false positives": 0.87391, "1 in 10,000 false positives": 0.99909, "50%": 0.5 }
 }
 ```
 
@@ -321,7 +325,7 @@ the others:
 
 Leave it out for ordinary classifiers. Set `"dtype": "fp32"` when scores
 are compared to calibrated thresholds or reference values. Quantized
-weights (`q8`, `q4`) can change scores a lot: for wizard-boxer, `q8` moved
+weights (`q8`, `q4`) can change scores a lot: for wizard-boxer v2, `q8` moved
 one score from 0.589 to 0.094. Only use a `dtype` whose file exists in
 `onnx/` (Step 3).
 
@@ -445,14 +449,14 @@ A Kind B frozen-encoder head with CLS pooling and a two-layer head:
 }
 ```
 
-A Kind C fine-tuned detector (wizard-boxer v2), stored next to its exported
+A Kind C fine-tuned detector (wizard-boxer v3), stored next to its exported
 weights on Hugging Face:
 
 ```json
 {
   "$schema": "https://loupette.pages.dev/loupette.schema.json",
-  "name": "Wizard Boxer v2",
-  "description": "Open AI-text detector: ModernBERT-base fine-tuned on human and AI-mirrored text. Trained on English passages of 50+ words.",
+  "name": "Wizard Boxer v3",
+  "description": "Open AI-text detector (v0.3.1): ModernBERT-base fine-tuned on human and AI-mirrored text, with PDF cleanup and hard-negative mining. Trained on English passages of 50+ words.",
   "model": "./",
   "dtype": "fp32",
   "head": "head.safetensors",
@@ -461,20 +465,22 @@ weights on Hugging Face:
   "preprocess": [
     "nfkc",
     "newlines",
+    ["([A-Za-z])-\\s*\\n\\s*([a-z])", "$1$2"],
+    ["(?<=[A-Za-z)\"'])([.?!,;])(\\d{1,3})(?=\\s+[A-Z]|\\s|$)", "$1"],
     ["\\[([^\\]]+)\\]\\(_URL_\\d+_\\)", "$1"],
     ["_URL_\\d+_", ""],
     ["([a-z])\\.([A-Z][a-z])", "$1. $2"],
     "straight_quotes",
     "mask_digits",
-    "blank_lines"
+    "collapse_whitespace"
   ],
   "window": { "words": 300, "stride": 250, "min_tail": 80, "aggregate": "second" },
   "decision": {
     "label": "AI",
-    "thresholds": { "1 in 1,000 false positives": 0.5, "1 in 10,000 false positives": 0.99613 }
+    "thresholds": { "1 in 1,000 false positives": 0.87391, "1 in 10,000 false positives": 0.99909, "50%": 0.5 }
   },
   "examples": [
-    { "text": "Remote work has fundamentally reshaped the modern workplace, offering both significant opportunities and notable challenges.", "expect": { "Human": 0.00012, "AI": 0.99988 } }
+    { "text": "Remote work has fundamentally reshaped the modern workplace, offering both significant opportunities and notable challenges." }
   ]
 }
 ```

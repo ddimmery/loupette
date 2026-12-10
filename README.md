@@ -35,7 +35,9 @@ writing `loupette.json`, written to be followed by people and AI assistants
 alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
 `/loupette.schema.json` and an index at `/llms.txt`.
 [examples/wizard-boxer](examples/wizard-boxer) is a worked example that
-reproduces an existing Python detector to four decimals.
+ports an existing Python detector (Wizard Boxer v3), cleanup and windows
+included; open it at
+<https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v3>.
 
 ## Development
 
