@@ -10,6 +10,7 @@ import Base from '../layouts/Base.astro';
       </div>
     </div>
     <p id="description" class="description muted" hidden></p>
+    <p id="credit" class="credit muted" hidden></p>
 
     <div id="status" class="status" role="status" aria-live="polite">
       <span id="status-text">Loading model…</span>
@@ -103,6 +104,19 @@ import Base from '../layouts/Base.astro';
     if (manifest.description) {
       $('description').textContent = manifest.description;
       $('description').hidden = false;
+    }
+    if (manifest.author || manifest.homepage) {
+      const credit = $('credit');
+      credit.replaceChildren();
+      if (manifest.author) credit.append(`By ${manifest.author}`);
+      if (manifest.homepage) {
+        if (manifest.author) credit.append(' · ');
+        const a = Object.assign(document.createElement('a'), { href: manifest.homepage, rel: 'noopener', target: '_blank' });
+        const u = new URL(manifest.homepage);
+        a.textContent = (u.host.replace(/^www\./, '') + u.pathname).replace(/\/$/, '');
+        credit.append(a);
+      }
+      credit.hidden = false;
     }
     const edit = $<HTMLAnchorElement>('edit');
     // Settings opens the builder with this model's full description.
@@ -256,6 +270,7 @@ import Base from '../layouts/Base.astro';
   .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 2.5rem; }
   #title { overflow-wrap: anywhere; }
   .description { margin-top: 0.4rem; }
+  .credit { margin-top: 0.2rem; font-size: var(--step--1); overflow-wrap: anywhere; }
 
   .status { margin: 0.4rem 0 1.25rem; font-size: var(--step--1); color: var(--ink-muted); }
   .status[data-state='error'] { color: var(--accent); }

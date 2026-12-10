@@ -102,6 +102,10 @@ export interface Example {
 export interface Manifest {
   name?: string;
   description?: string;
+  /** Who made the model, shown under the description. */
+  author?: string;
+  /** Absolute URL of the model's original page, linked under the description. */
+  homepage?: string;
   /** Hugging Face model ID or URL of a transformers.js folder. Relative URLs start with ./ or ../. Default "./". */
   model: string;
   /** Hub branch, tag or commit. */
@@ -177,11 +181,14 @@ function resolveUrl(ref: string, base: string | undefined, what: string, allowHu
  */
 export function parseManifest(input: unknown, base?: string): Manifest {
   const o = obj(input, 'The manifest');
-  known(o, ['name', 'description', 'model', 'revision', 'dtype', 'head', 'labels', 'max_length', 'preprocess', 'window', 'decision', 'examples'], 'The manifest');
+  known(o, ['name', 'description', 'author', 'homepage', 'model', 'revision', 'dtype', 'head', 'labels', 'max_length', 'preprocess', 'window', 'decision', 'examples'], 'The manifest');
   const m: Manifest = { model: resolveUrl(optStr(o.model, '"model"') ?? './', base, '"model"', true) };
 
   m.name = optStr(o.name, '"name"');
   m.description = optStr(o.description, '"description"');
+  m.author = optStr(o.author, '"author"');
+  const homepage = optStr(o.homepage, '"homepage"');
+  if (homepage != null) m.homepage = resolveUrl(homepage, undefined, '"homepage"', false);
   m.revision = optStr(o.revision, '"revision"');
   m.dtype = oneOf(o.dtype, DTYPES, '"dtype"');
   if (o.labels != null) m.labels = arr(o.labels, '"labels"').map((l, i) => str(l, `labels[${i}]`));

@@ -353,7 +353,15 @@ This is how you, or an agent, verify that the manifest is right.
 ### Step 12. Name it and publish
 
 Add `name` (shown as the page title) and optionally `description` (one or
-two sentences shown under it). Commit `loupette.json`:
+two sentences shown under it). If you are publishing someone else's model,
+credit them with `author` (shown as "By …") and `homepage`, the absolute
+URL of the original page (shown as a link):
+
+```json
+"author": "Benjamin Recht",
+"homepage": "https://github.com/benjamin-recht/wizard-boxer"
+```
+ Commit `loupette.json`:
 
 - **GitHub repo root:** open with `#model=github.com/owner/repo`.
 - **GitHub subfolder or branch:** `#model=github.com/owner/repo/tree/<ref>/<dir>`.
@@ -386,6 +394,8 @@ fields are an error, to catch typos. `$schema` and `$comment` are allowed.
 | --- | --- | --- | --- |
 | `name` | string | derived from the address | Page title. |
 | `description` | string | — | Shown under the title. |
+| `author` | string | — | Shown as "By …" under the description. |
+| `homepage` | string | — | Absolute URL of the model's original page, linked under the description. |
 | `model` | string | `"./"` | Hugging Face ID `owner/name`, or absolute URL, or relative URL starting with `./`/`../`, of a transformers.js folder (Step 3). |
 | `revision` | string | `"main"` | Hub branch, tag or commit for a Hub ID `model`. |
 | `dtype` | `"fp32"` \| `"fp16"` \| `"q8"` \| `"q4"` \| `"auto"` | `"auto"` | Precision. `auto` picks per device (8-bit on WebAssembly) and falls back to `fp32` if that file is missing. |
@@ -457,6 +467,8 @@ weights on Hugging Face:
   "$schema": "https://loupette.pages.dev/loupette.schema.json",
   "name": "Wizard Boxer v3",
   "description": "Open AI-text detector (v0.3.1): ModernBERT-base fine-tuned on human and AI-mirrored text, with PDF cleanup and hard-negative mining. Trained on English passages of 50+ words.",
+  "author": "Benjamin Recht",
+  "homepage": "https://github.com/benjamin-recht/wizard-boxer",
   "model": "./",
   "dtype": "fp32",
   "head": "head.safetensors",

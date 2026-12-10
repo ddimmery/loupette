@@ -10,6 +10,8 @@
     "$comment": { "type": "string" },
     "name": { "type": "string", "minLength": 1, "description": "Page title." },
     "description": { "type": "string", "minLength": 1, "description": "Shown under the title." },
+    "author": { "type": "string", "minLength": 1, "description": "Who made the model; shown as \"By <author>\" under the description." },
+    "homepage": { "type": "string", "pattern": "^https?://", "description": "Absolute URL of the model's original page, linked under the description." },
     "model": {
       "type": "string",
       "minLength": 1,

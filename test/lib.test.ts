@@ -17,6 +17,12 @@ describe('manifest', () => {
     expect(m.window).toEqual({ words: 300, stride: 250, min_tail: 80, aggregate: 'second' });
   });
 
+  it('reads the credit fields', () => {
+    const m = parseManifest(wizard, 'https://x.org/');
+    expect(m).toMatchObject({ author: 'Benjamin Recht', homepage: 'https://github.com/benjamin-recht/wizard-boxer' });
+    expect(() => parseManifest({ homepage: '../page' }, 'https://x.org/a/loupette.json')).toThrow(/homepage/);
+  });
+
   it('keeps Hub IDs and defaults the model to the manifest folder', () => {
     expect(parseManifest({ model: 'owner/name' }, 'https://x.org/a/loupette.json').model).toBe('owner/name');
     expect(parseManifest({}, 'https://x.org/a/loupette.json').model).toBe('https://x.org/a/');

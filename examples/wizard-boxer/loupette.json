@@ -2,6 +2,8 @@
   "$schema": "https://loupette.pages.dev/loupette.schema.json",
   "name": "Wizard Boxer v3",
   "description": "Open AI-text detector (v0.3.1): ModernBERT-base fine-tuned on human and AI-mirrored text, with PDF cleanup and hard-negative mining. Trained on English passages of 50+ words.",
+  "author": "Benjamin Recht",
+  "homepage": "https://github.com/benjamin-recht/wizard-boxer",
   "model": "ddimmery/wizard-boxer-v3",
   "dtype": "fp32",
   "head": "https://huggingface.co/ddimmery/wizard-boxer-v3/resolve/main/head.safetensors",

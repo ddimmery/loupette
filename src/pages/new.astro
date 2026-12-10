@@ -45,6 +45,14 @@ import Base from '../layouts/Base.astro';
         <label for="description">Description <span class="muted">(optional)</span></label>
         <input id="description" name="description" type="text" autocomplete="off" />
       </div>
+      <div class="field">
+        <label for="author">Author <span class="muted">(optional)</span></label>
+        <input id="author" name="author" type="text" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="homepage">Original page <span class="muted">(optional URL)</span></label>
+        <input id="homepage" name="homepage" type="url" autocomplete="off" />
+      </div>
     </fieldset>
 
     <fieldset>
@@ -279,6 +287,8 @@ import Base from '../layouts/Base.astro';
     Object.assign(m, {
       name: v('name'),
       description: v('description'),
+      author: v('author'),
+      homepage: v('homepage'),
       model: v('model'),
       revision: v('revision'),
       dtype: v('dtype'),
@@ -316,6 +326,8 @@ import Base from '../layouts/Base.astro';
     const set = (n: string, x: unknown) => (f(n).value = x == null ? '' : String(x));
     set('name', m.name);
     set('description', m.description);
+    set('author', m.author);
+    set('homepage', m.homepage);
     set('model', m.model);
     set('revision', m.revision);
     set('dtype', m.dtype && m.dtype !== 'auto' ? m.dtype : '');
