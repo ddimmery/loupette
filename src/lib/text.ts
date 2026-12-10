@@ -106,6 +106,14 @@ export interface Verdict {
   otherwise: string;
 }
 
+/** One sentence on how the verdict was reached. */
+export function describeVerdict(v: Verdict): string {
+  return (
+    `${v.label} score ${v.score.toFixed(4)} is ${v.positive ? 'at or above' : 'below'} the threshold ${v.threshold.toFixed(4)}` +
+    (v.point === String(v.threshold) ? '.' : ` (${v.point}).`)
+  );
+}
+
 export function decide(m: Manifest, labels: string[], scores: number[], point?: string): Verdict | null {
   const d = m.decision;
   if (!d) return null;

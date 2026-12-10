@@ -25,6 +25,6 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: 'progress'; stage: 'runtime' | 'model'; loaded: number; total: number }
-  | { type: 'ready'; device: 'webgpu' | 'wasm'; labels: string[]; check?: Check }
+  | { type: 'ready'; device: 'webgpu' | 'wasm'; labels: string[]; check?: Check; dtype: string; runtime: { transformers: string; ort: string } }
   | ({ type: 'result'; id: number } & Classified)
   | { type: 'error'; id?: number; message: string };

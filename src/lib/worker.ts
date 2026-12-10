@@ -54,13 +54,17 @@ env.fetch = (input: string | URL, init?: RequestInit) => {
 env.useWasmCache = false;
 
 interface OrtManifest {
+  version: string;
   variants: Record<string, { mjs: string; parts: string[]; bytes: number }>;
 }
+
+let ortVersion = 'unknown';
 
 async function loadRuntime(webgpu: boolean): Promise<void> {
   const ort = env.backends.onnx;
   if (!ort.wasm || ort.wasm.wasmBinary) return;
   const manifest: OrtManifest = await (await fetch('/ort/manifest.json')).json();
+  ortVersion = manifest.version;
   const v = manifest.variants[webgpu ? 'ort-wasm-simd-threaded.asyncify' : 'ort-wasm-simd-threaded'];
   const binary = new Uint8Array(v.bytes);
   let offset = 0;
@@ -166,6 +170,8 @@ async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm'
   const tokenizer = await AutoTokenizer.from_pretrained(id, { revision, progress_callback });
   const Model = manifest.head ? AutoModel : AutoModelForSequenceClassification;
   let model: PreTrainedModel;
+  // What a report records: the precision chosen, or the runtime's default for the device.
+  let used = dtype ?? 'default';
   try {
     model = await Model.from_pretrained(id, { device, dtype, revision, progress_callback });
   } catch (err) {
@@ -173,6 +179,7 @@ async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm'
     // WebAssembly). Many folders only have onnx/model.onnx: fall back to it.
     if (dtype || !/Could not locate file/i.test(String(err))) throw err;
     model = await Model.from_pretrained(id, { device, dtype: 'fp32', revision, progress_callback });
+    used = 'fp32';
   }
   const cfg = model.config as unknown as { hidden_size?: number; id2label?: Record<string, string>; problem_type?: string };
 
@@ -219,7 +226,7 @@ async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm'
       if (!check || diff > check.maxDiff) check = { maxDiff: diff, example: i + 1 };
     }
   }
-  post({ type: 'ready', device, labels, check });
+  post({ type: 'ready', device, labels, check, dtype: used, runtime: { transformers: env.version, ort: ortVersion } });
 }
 
 const BATCH = 8;
