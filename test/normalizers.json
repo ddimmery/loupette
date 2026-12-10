@@ -1,0 +1,86 @@
+{
+ "text": "  Ça coûte $1,250.50 — “Hi” ＡＢ ٣  end.Next\tTAB  ",
+ "cases": {
+  "sequence": {
+   "config": {
+    "type": "Sequence",
+    "normalizers": [
+     {
+      "type": "NFKC"
+     },
+     {
+      "type": "Replace",
+      "pattern": {
+       "Regex": "\\p{Nd}+(?:[.,]\\p{Nd}+)*"
+      },
+      "content": "0"
+     },
+     {
+      "type": "Replace",
+      "pattern": {
+       "String": "“"
+      },
+      "content": "\""
+     },
+     {
+      "type": "Replace",
+      "pattern": {
+       "String": "”"
+      },
+      "content": "\""
+     },
+     {
+      "type": "Lowercase"
+     },
+     {
+      "type": "Strip",
+      "strip_left": true,
+      "strip_right": true
+     }
+    ]
+   },
+   "expected": "ça coûte $0 — \"hi\" ab 0  end.next\ttab"
+  },
+  "dollar_literal": {
+   "config": {
+    "type": "Replace",
+    "pattern": {
+     "Regex": "([a-z])\\.([A-Z])"
+    },
+    "content": "$1. $2"
+   },
+   "expected": "  Ça coûte $1,250.50 — “Hi” ＡＢ ٣  en$1. $2ext\tTAB  "
+  },
+  "accents": {
+   "config": {
+    "type": "Sequence",
+    "normalizers": [
+     {
+      "type": "NFD"
+     },
+     {
+      "type": "StripAccents"
+     }
+    ]
+   },
+   "expected": "  Ca coute $1,250.50 — “Hi” ＡＢ ٣  end.Next\tTAB  "
+  },
+  "bert": {
+   "config": {
+    "type": "BertNormalizer",
+    "clean_text": true,
+    "handle_chinese_chars": true,
+    "strip_accents": null,
+    "lowercase": true
+   },
+   "expected": "  ca coute $1,250.50 — “hi” ａｂ ٣  end.next tab  "
+  },
+  "prepend": {
+   "config": {
+    "type": "Prepend",
+    "prepend": "▁"
+   },
+   "expected": "▁  Ça coûte $1,250.50 — “Hi” ＡＢ ٣  end.Next\tTAB  "
+  }
+ }
+}

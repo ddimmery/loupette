@@ -58,7 +58,22 @@ export interface Head {
  * Unicode-aware (so \p{L} works) unless it only compiles without that.
  */
 export type Rule = [string, string, string?];
-export type Step = StepName | Rule;
+
+/**
+ * A Hugging Face tokenizers normalizer, as in the "normalizer" of a
+ * tokenizer.json: e.g. { "type": "NFKC" } or { "type": "Replace",
+ * "pattern": { "Regex": "\\d+" }, "content": "0" }. Run by the same
+ * JavaScript code transformers.js uses for tokenizers.
+ */
+export interface Normalizer {
+  type: string;
+  [key: string]: unknown;
+}
+export const NORMALIZER_TYPES = [
+  'NFC', 'NFD', 'NFKC', 'NFKD', 'Lowercase', 'Strip', 'StripAccents', 'Replace', 'Prepend', 'BertNormalizer', 'Precompiled', 'Sequence',
+] as const;
+
+export type Step = StepName | Rule | Normalizer;
 
 export interface Window {
   /** Words per window. Texts at most `words + min_tail` long are scored whole. */
@@ -185,7 +200,9 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   }
 
   if (o.preprocess != null) {
-    m.preprocess = arr(o.preprocess, '"preprocess"').map((step, i) => parseStep(step, `preprocess[${i}]`));
+    // A single normalizer object, as pasted from a tokenizer.json, is a one-step list.
+    const steps = o.preprocess && typeof o.preprocess === 'object' && !Array.isArray(o.preprocess) ? [o.preprocess] : o.preprocess;
+    m.preprocess = arr(steps, '"preprocess"').map((step, i) => parseStep(step, `preprocess[${i}]`));
   }
 
   if (o.window != null) {
@@ -236,6 +253,7 @@ export function compileRule(pattern: string, flags?: string): RegExp {
 }
 
 export function parseStep(step: unknown, what: string): Step {
+  if (step && typeof step === 'object' && !Array.isArray(step)) return parseNormalizer(step as Record<string, unknown>, what);
   if (typeof step === 'string') {
     const name = step.trim().toLowerCase();
     if (name in STEPS) return name as StepName;
@@ -253,6 +271,25 @@ export function parseStep(step: unknown, what: string): Step {
     fail(`${what}: ${(e as Error).message}`);
   }
   return rule;
+}
+
+function parseNormalizer(n: Record<string, unknown>, what: string): Normalizer {
+  const type = n.type;
+  if (typeof type !== 'string' || !(NORMALIZER_TYPES as readonly string[]).includes(type)) {
+    return fail(`${what}: a normalizer needs a "type", one of ${NORMALIZER_TYPES.join(', ')}.`);
+  }
+  if (type === 'Sequence') {
+    arr(n.normalizers, `${what}.normalizers`).forEach((x, i) => parseNormalizer(obj(x, `${what}.normalizers[${i}]`), `${what}.normalizers[${i}]`));
+  } else if (type === 'Replace') {
+    const p = obj(n.pattern, `${what}.pattern`);
+    if (typeof p.String !== 'string' && typeof p.Regex !== 'string') fail(`${what}.pattern needs "String" or "Regex".`);
+    if (typeof n.content !== 'string') fail(`${what}.content must be a string.`);
+  } else if (type === 'Prepend' && typeof n.prepend !== 'string') {
+    fail(`${what}.prepend must be a string.`);
+  } else if (type === 'Precompiled' && n.precompiled_charsmap == null) {
+    fail(`${what}.precompiled_charsmap is missing.`);
+  }
+  return n as Normalizer;
 }
 
 /** The shortest equivalent form, for writing loupette.json and links. */

@@ -173,3 +173,28 @@ describe('safetensors', () => {
     });
   }
 });
+
+describe('tokenizer normalizers', () => {
+  // Configs and expected outputs generated with the Python tokenizers library (0.22).
+  const vectors = JSON.parse(readFileSync(new URL('./normalizers.json', import.meta.url), 'utf8'));
+
+  for (const [name, { config, expected }] of Object.entries<{ config: object; expected: string }>(vectors.cases)) {
+    it(`matches Python tokenizers: ${name}`, () => {
+      const m = parseManifest({ model: 'o/n', preprocess: [config] });
+      // preprocess() trims its result.
+      expect(preprocess(vectors.text, m.preprocess)).toBe(expected.trim());
+    });
+  }
+
+  it('accepts a normalizer block pasted from tokenizer.json, mixed with steps', () => {
+    const m = parseManifest({ model: 'o/n', preprocess: vectors.cases.sequence.config });
+    expect(m.preprocess).toHaveLength(1);
+    const mixed = parseManifest({ model: 'o/n', preprocess: ['straight_quotes', { type: 'Lowercase' }, ['\\s+', ' ']] });
+    expect(preprocess('“A”\n\nB', mixed.preprocess)).toBe('"a" b');
+  });
+
+  it('rejects malformed normalizers', () => {
+    expect(() => parseManifest({ model: 'o/n', preprocess: [{ type: 'Lowercse' }] })).toThrow(/needs a "type"/);
+    expect(() => parseManifest({ model: 'o/n', preprocess: [{ type: 'Replace', pattern: {}, content: '' }] })).toThrow(/String" or "Regex/);
+  });
+});

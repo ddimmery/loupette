@@ -128,32 +128,72 @@ output and `softmax` for more.
 
 ### Text preparation
 
-`preprocess` is a list of steps applied in order before tokenizing, to
-match how the training data was cleaned. The result is always trimmed. A
-step is either a name:
+Text often needs cleaning before tokenizing, the way the training data was
+cleaned. There are two places to put that.
 
-| Step                  | Does |
-| --------------------- | ---- |
-| `nfkc`                | Unicode NFKC normalization (also turns full-width letters and digits into ASCII) |
-| `nfc`                 | Unicode NFC normalization |
-| `newlines`            | `\r\n` and `\r` to `\n` |
-| `straight_quotes`     | `“ ”` and LaTeX-style ` `` ` / `''` to `"`; `‘ ’` to `'` |
-| `mask_digits`         | each number, like `1,250.50` or `٣`, to `0` |
-| `blank_lines`         | three or more line breaks to two |
-| `collapse_whitespace` | runs of whitespace to one space |
-| `lowercase`           | lowercase |
-| `strip_urls`          | remove `http(s)://…` |
+**First choice: the tokenizer itself.** A `tokenizer.json` can have a
+`normalizer`, a pipeline that Hugging Face tokenizers run on every text in
+Python and Rust, and that transformers.js runs in the browser. If your
+cleanup lives there, Loupette applies it with no configuration, and training
+and inference can't drift apart:
 
-or a rule, `["pattern", "replacement"]`: a JavaScript regular expression and
-what to put in its place, with `$1` for the first group. Every match is
-replaced, and patterns are Unicode-aware, so `\p{L}` (any letter) works.
-Add a third element to set flags yourself, e.g. `"gi"`. Remember that JSON
-doubles backslashes: the regex `\d+` is written `"\\d+"`.
+```json
+"normalizer": {
+  "type": "Sequence",
+  "normalizers": [
+    { "type": "NFKC" },
+    { "type": "Replace", "pattern": { "Regex": "\\p{Nd}+(?:[.,]\\p{Nd}+)*" }, "content": "0" },
+    { "type": "Lowercase" }
+  ]
+}
+```
 
-Python's `re.sub(r"_URL_\d+_", "", text)` becomes `["_URL_\\d+_", ""]`,
-and `\1` in a replacement becomes `$1`.
+The types are `NFC`, `NFD`, `NFKC`, `NFKD`, `Lowercase`, `Strip`,
+`StripAccents`, `Replace` (pattern `String` or `Regex`), `Prepend`,
+`BertNormalizer`, `Precompiled` and `Sequence`; see the
+[tokenizers docs](https://huggingface.co/docs/tokenizers/api/normalizers).
+In Python, `tokenizer.backend_tokenizer.normalizer.normalize_str(text)`
+shows what it does.
 
-The form at `/new` has a box to try steps on sample text.
+**Otherwise: `preprocess` in `loupette.json`.** Use this when the cleanup
+happens in your code rather than the tokenizer, as in wizard-boxer.
+`preprocess` is a list of steps applied in order; the result is always
+trimmed. A step is one of three things:
+
+1. **A tokenizer normalizer**, written exactly as above, e.g.
+   `{ "type": "NFKC" }`. You can also paste a whole `normalizer` block as
+   `preprocess`. Loupette runs these with Hugging Face's JavaScript
+   implementation.
+
+2. **A named step**, shorthand for common cleanups:
+
+   | Step                  | Does |
+   | --------------------- | ---- |
+   | `nfkc`                | Unicode NFKC normalization (also turns full-width letters and digits into ASCII); same as `{"type": "NFKC"}` |
+   | `nfc`                 | Unicode NFC normalization; same as `{"type": "NFC"}` |
+   | `newlines`            | `\r\n` and `\r` to `\n` |
+   | `straight_quotes`     | `“ ”` and LaTeX-style ` `` ` / `''` to `"`; `‘ ’` to `'` |
+   | `mask_digits`         | each number, like `1,250.50` or `٣`, to `0` |
+   | `blank_lines`         | three or more line breaks to two |
+   | `collapse_whitespace` | runs of whitespace to one space |
+   | `lowercase`           | lowercase |
+   | `strip_urls`          | remove `http(s)://…` |
+
+3. **A rule**, `["pattern", "replacement"]`: a JavaScript regular expression
+   and what to put in its place. Unlike a `Replace` normalizer, a rule can
+   use groups: `$1` is the first. Every match is replaced, and patterns are
+   Unicode-aware, so `\p{L}` (any letter) works. Add a third element to set
+   flags yourself, e.g. `"gi"`. JSON doubles backslashes: the regex `\d+` is
+   written `"\\d+"`. Python's `re.sub(r"_URL_\d+_", "", text)` becomes
+   `["_URL_\\d+_", ""]`, and `\1` in a replacement becomes `$1`.
+
+A `Replace` normalizer's `content` is inserted literally, as in Python:
+`"$1"` stays `$1`. (The JavaScript tokenizers library would expand it;
+Loupette follows Python.)
+
+The form at `/new` takes one step per line: a step name,
+`pattern => replacement`, or a normalizer as one-line JSON. It has a box to
+try the steps on sample text.
 
 ### Long texts
 

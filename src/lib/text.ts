@@ -1,5 +1,6 @@
 // Text preparation and score aggregation, as a manifest describes them.
-import { compileRule, type Manifest, type Step, type StepName, type Window } from './manifest';
+import { SequenceNormalizer } from '@huggingface/tokenizers';
+import { compileRule, type Manifest, type Normalizer, type Step, type StepName, type Window } from './manifest';
 
 const STEP_FNS: Record<StepName, (t: string) => string> = {
   nfc: (t) => t.normalize('NFC'),
@@ -13,11 +14,38 @@ const STEP_FNS: Record<StepName, (t: string) => string> = {
   strip_urls: (t) => t.replace(/\bhttps?:\/\/\S+/gi, ''),
 };
 
+// Tokenizer normalizers run on Hugging Face's own JavaScript implementation,
+// built once per config object.
+const normalizers = new WeakMap<Normalizer, (t: string) => string>();
+
+/**
+ * In Python and Rust, a Replace normalizer inserts its content literally; the
+ * JavaScript port passes it to String.replaceAll, which would expand $1 and $&.
+ * Escape `$` so both give the same result.
+ */
+function literalContent(n: Normalizer): Normalizer {
+  if (n.type === 'Replace' && typeof n.content === 'string') return { ...n, content: n.content.replace(/\$/g, '$$$$') };
+  if (n.type === 'Sequence' && Array.isArray(n.normalizers)) return { ...n, normalizers: n.normalizers.map((x) => literalContent(x as Normalizer)) };
+  return n;
+}
+
+function runNormalizer(n: Normalizer, text: string): string {
+  let fn = normalizers.get(n);
+  if (!fn) {
+    const seq = new SequenceNormalizer({ type: 'Sequence', normalizers: [literalContent(n)] } as never);
+    fn = (t) => seq.normalize(t);
+    normalizers.set(n, fn);
+  }
+  return fn(text);
+}
+
 /** Apply preparation steps in order, then trim. */
 export function preprocess(text: string, steps: Step[] = []): string {
   let t = text;
   for (const step of steps) {
-    t = typeof step === 'string' ? STEP_FNS[step](t) : t.replace(compileRule(step[0], step[2]), step[1]);
+    if (typeof step === 'string') t = STEP_FNS[step](t);
+    else if (Array.isArray(step)) t = t.replace(compileRule(step[0], step[2]), step[1]);
+    else t = runNormalizer(step, t);
   }
   return t.trim();
 }

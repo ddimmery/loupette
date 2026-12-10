@@ -100,8 +100,10 @@ import Base from '../layouts/Base.astro';
       <legend>Text preparation</legend>
       <p class="hint">
         Applied in order before the text is tokenized, to match how the training data was cleaned. One step per
-        line: a named step, or a regular expression rule <code>pattern =&gt; replacement</code> (use <code>$1</code> for
-        groups, <code>\n</code> for a line break).
+        line: a named step, a regular expression rule <code>pattern =&gt; replacement</code> (use <code>$1</code> for
+        groups, <code>\n</code> for a line break), or a{' '}
+        <a href="https://huggingface.co/docs/tokenizers/api/normalizers">tokenizers normalizer</a> as JSON, like{' '}
+        <code>{"{"}"type": "NFKC"{"}"}</code>.
       </p>
       <div class="steps" id="steps"></div>
       <div class="field">
@@ -207,8 +209,9 @@ import Base from '../layouts/Base.astro';
 
   const numOrU = (v: string) => (v.trim() === '' ? undefined : Number(v));
 
-  // Steps as text, one per line: a step name, or `pattern => replacement`
-  // with \n, \t and \\ escapes in the replacement and optional "(flags: i)".
+  // Steps as text, one per line: a step name, `pattern => replacement` (with
+  // \n, \t and \\ escapes in the replacement and optional "(flags: i)"), or a
+  // tokenizer normalizer as one-line JSON, e.g. {"type": "NFKC"}.
   const ESC: Record<string, string> = { n: '\n', t: '\t', '\\': '\\' };
   function stepsFromText(text: string): unknown[] {
     return text
@@ -216,6 +219,13 @@ import Base from '../layouts/Base.astro';
       .map((l) => l.trim())
       .filter(Boolean)
       .map((line) => {
+        if (line.startsWith('{')) {
+          try {
+            return JSON.parse(line);
+          } catch {
+            return line; // reported as an unknown step
+          }
+        }
         const i = line.indexOf(' =>');
         if (i < 0) return line;
         let rest = line.slice(i + 3).replace(/^ /, '');
@@ -226,9 +236,11 @@ import Base from '../layouts/Base.astro';
       });
   }
   function stepsToText(steps: unknown): string {
+    if (steps && typeof steps === 'object' && !Array.isArray(steps)) steps = [steps];
     if (!Array.isArray(steps)) return '';
     return steps
       .map((st) => {
+        if (st && typeof st === 'object' && !Array.isArray(st)) return JSON.stringify(st);
         if (!Array.isArray(st)) return String(st);
         const [p, r = '', flags] = st as string[];
         const rep = r.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
