@@ -1,7 +1,7 @@
 // A manifest (`loupette.json`) describes how to run a classifier: which ONNX
 // model to load, an optional small head applied on top of it, and how to
 // prepare text and read the scores. A bare model ID or folder is the same as
-// a manifest that names only `model`. See docs/manifest.md.
+// a manifest that names only `model`. See docs/loupette-json.md.
 
 export const DTYPES = ['auto', 'fp32', 'fp16', 'q8', 'q4'] as const;
 export type Dtype = (typeof DTYPES)[number];
@@ -146,6 +146,15 @@ const obj = (v: unknown, what: string): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : fail(`${what} must be an object.`);
 const arr = (v: unknown, what: string): unknown[] => (Array.isArray(v) ? v : fail(`${what} must be a list.`));
 
+/** Reject unknown keys, so a typo like "label" for "labels" is reported instead of ignored. */
+function known(o: Record<string, unknown>, keys: readonly string[], what: string): void {
+  for (const k of Object.keys(o)) {
+    if (keys.includes(k) || k === '$schema' || k === '$comment') continue;
+    const near = keys.find((x) => x.startsWith(k.slice(0, 3)) || k.startsWith(x.slice(0, 3)));
+    fail(`${what} has an unknown field "${k}".${near ? ` Did you mean "${near}"?` : ''} Fields are ${keys.join(', ')}.`);
+  }
+}
+
 /** Resolve a URL field against the manifest's own URL. Hub IDs pass through. */
 function resolveUrl(ref: string, base: string | undefined, what: string, allowHub: boolean): string {
   if (allowHub && isHubId(ref)) return ref;
@@ -168,6 +177,7 @@ function resolveUrl(ref: string, base: string | undefined, what: string, allowHu
  */
 export function parseManifest(input: unknown, base?: string): Manifest {
   const o = obj(input, 'The manifest');
+  known(o, ['name', 'description', 'model', 'revision', 'dtype', 'head', 'labels', 'max_length', 'preprocess', 'window', 'decision', 'examples'], 'The manifest');
   const m: Manifest = { model: resolveUrl(optStr(o.model, '"model"') ?? './', base, '"model"', true) };
 
   m.name = optStr(o.name, '"name"');
@@ -180,6 +190,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   if (o.head != null) {
     // "head": "head.safetensors" is short for { "weights": "head.safetensors" }.
     const h = typeof o.head === 'string' ? { weights: o.head } : obj(o.head, '"head"');
+    known(h, ['weights', 'pooling', 'layers', 'output'], '"head"');
     m.head = {
       weights: resolveUrl(str(h.weights, 'head.weights'), base, typeof o.head === 'string' ? '"head"' : 'head.weights', false),
       pooling: oneOf(h.pooling, POOLINGS, 'head.pooling'),
@@ -190,6 +201,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
       if (!layers.length) fail('head.layers must not be empty.');
       m.head.layers = layers.map((l, i) => {
         const L = obj(l, `head.layers[${i}]`);
+        known(L, ['weight', 'bias', 'activation'], `head.layers[${i}]`);
         return {
           weight: str(L.weight, `head.layers[${i}].weight`),
           bias: optStr(L.bias, `head.layers[${i}].bias`),
@@ -207,6 +219,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
 
   if (o.window != null) {
     const w = obj(o.window, '"window"');
+    known(w, ['words', 'stride', 'min_tail', 'aggregate'], '"window"');
     m.window = {
       words: num(w.words, 'window.words', 1),
       stride: optNum(w.stride, 'window.stride', 1),
@@ -217,6 +230,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
 
   if (o.decision != null) {
     const d = obj(o.decision, '"decision"');
+    known(d, ['label', 'threshold', 'thresholds'], '"decision"');
     const thresholds: Record<string, number> = {};
     // "threshold": 0.5 is short for a single, unnamed operating point.
     if (d.threshold != null) thresholds[String(d.threshold)] = num(d.threshold, 'decision.threshold');
@@ -230,6 +244,7 @@ export function parseManifest(input: unknown, base?: string): Manifest {
   if (o.examples != null) {
     m.examples = arr(o.examples, '"examples"').map((e, i) => {
       const E = typeof e === 'string' ? { text: e } : obj(e, `examples[${i}]`);
+      known(E, ['text', 'expect'], `examples[${i}]`);
       const ex: Example = { text: str(E.text, `examples[${i}].text`) };
       if (E.expect != null) {
         ex.expect = {};

@@ -20,3 +20,15 @@
 
 /sw.js
   Cache-Control: no-cache
+
+/docs/*
+  Content-Type: text/markdown; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+/loupette.schema.json
+  Content-Type: application/schema+json
+  Access-Control-Allow-Origin: *

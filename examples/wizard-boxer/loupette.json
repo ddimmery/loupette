@@ -1,4 +1,5 @@
 {
+  "$schema": "https://loupette.pages.dev/loupette.schema.json",
   "name": "Wizard Boxer v2",
   "description": "Open AI-text detector: ModernBERT-base fine-tuned on human and AI-mirrored text. Trained on English passages of 50+ words.",
   "model": "./",

@@ -127,7 +127,7 @@ def main() -> None:
         head["pooling"] = args.pooling
     if len(layers) > 1:
         head["layers"] = [{"weight": w, **({"bias": b} if b else {})} for _, _, w, b in layers]
-    manifest: dict = {"name": args.name or args.out.name, "model": "./", "head": head if len(head) > 1 else head["weights"]}
+    manifest: dict = {"$schema": "https://loupette.pages.dev/loupette.schema.json", "name": args.name or args.out.name, "model": "./", "head": head if len(head) > 1 else head["weights"]}
     manifest["labels"] = labels
     if args.max_length:
         manifest["max_length"] = args.max_length
@@ -135,7 +135,7 @@ def main() -> None:
         {"text": t, "expect": {l: round(float(s), 5) for l, s in zip(labels, r)}} for t, r in zip(examples, ref)
     ]
     (out / "loupette.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    print(f"Wrote {out}/. Edit loupette.json (labels, preprocess, window, decision; see docs/manifest.md), then upload the folder.", file=sys.stderr)
+    print(f"Wrote {out}/. Edit loupette.json (labels, preprocess, window, decision; see https://loupette.pages.dev/docs/loupette-json.md), then upload the folder.", file=sys.stderr)
 
 
 def export_encoder(encoder, tokenizer, args) -> None:

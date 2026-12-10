@@ -14,7 +14,7 @@ classifiers, or a base encoder with a small fine-tuned head in a
 - **A link.** `/run#model=owner/name` opens a Hugging Face text classifier
   straight to a text box. The configuration lives in the URL fragment,
   which browsers never send to a server.
-- **A repository.** Commit a [`loupette.json`](docs/manifest.md) next to your
+- **A repository.** Commit a [`loupette.json`](docs/loupette-json.md) next to your
   code and share `/run#model=github.com/you/repo`. It names the base model,
   the head weights, labels, text preprocessing, long-text windows, decision
   thresholds and reference examples.
@@ -30,8 +30,10 @@ classifiers, or a base encoder with a small fine-tuned head in a
 | `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
 | `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
 
-[docs/manifest.md](docs/manifest.md) covers the manifest format, discovery
-rules, and how to export fine-tuned models with `tools/export.py`.
+[docs/loupette-json.md](docs/loupette-json.md) is a step-by-step guide to
+writing `loupette.json`, written to be followed by people and AI assistants
+alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
+`/loupette.schema.json` and an index at `/llms.txt`.
 [examples/wizard-boxer](examples/wizard-boxer) is a worked example that
 reproduces an existing Python detector to four decimals.
 
