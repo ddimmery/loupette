@@ -33,6 +33,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm test
       - run: npm run build
       - name: Deploy to Cloudflare Pages
         if: github.event_name != 'pull_request'

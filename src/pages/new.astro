@@ -1,0 +1,459 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Describe a model · Loupette">
+  <section class="intro">
+    <h1>Describe a model.</h1>
+    <p class="muted">
+      Fill this in to get a link that opens it. To keep links short and in step with your updates, commit the{' '}
+      <code>loupette.json</code> below to your GitHub or Hugging Face repository and share that instead.
+    </p>
+  </section>
+
+  <form id="spec" class="spec" novalidate>
+    <fieldset>
+      <legend>Model</legend>
+      <div class="field">
+        <label for="model">Base model</label>
+        <input id="model" name="model" class="mono" type="text" autocomplete="off" spellcheck="false" placeholder="answerdotai/ModernBERT-base" />
+        <p class="hint">
+          A Hugging Face ID or a URL of a folder in the <a href="https://huggingface.co/docs/transformers.js/custom_usage">transformers.js layout</a>{' '}
+          (<code>config.json</code>, <code>tokenizer.json</code>, <code>onnx/model.onnx</code>).
+        </p>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="revision">Revision <span class="muted">(optional)</span></label>
+          <input id="revision" name="revision" class="mono" type="text" autocomplete="off" spellcheck="false" placeholder="main" />
+        </div>
+        <div class="field">
+          <label for="dtype">Precision</label>
+          <select id="dtype" name="dtype">
+            <option value="">Auto</option>
+            <option value="fp32">fp32</option>
+            <option value="fp16">fp16</option>
+            <option value="q8">q8</option>
+            <option value="q4">q4</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="description">Description <span class="muted">(optional)</span></label>
+        <input id="description" name="description" type="text" autocomplete="off" />
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Head</legend>
+      <p class="hint">
+        For a model fine-tuned as a small layer on top of a base model. Leave empty if the base model already{' '}
+        classifies (its <code>config.json</code> has <code>id2label</code>).
+      </p>
+      <div class="field">
+        <label for="weights">Head weights</label>
+        <input id="weights" name="weights" class="mono" type="text" autocomplete="off" spellcheck="false" placeholder="https://…/head.safetensors" />
+        <p class="hint">
+          A <code>.safetensors</code> file from a host that allows cross-origin requests, such as Hugging Face or{' '}
+          <code>raw.githubusercontent.com</code> (not GitHub release downloads). Only the head's tensors are downloaded,
+          so this can be a full checkpoint, as long as its base model weights were not changed.
+        </p>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="pooling">Pooling</label>
+          <select id="pooling" name="pooling">
+            <option value="">Mean</option>
+            <option value="cls">First token (CLS)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="output">Output</label>
+          <select id="output" name="output">
+            <option value="">Auto</option>
+            <option value="sigmoid">Sigmoid</option>
+            <option value="softmax">Softmax</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Labels</legend>
+      <div class="field">
+        <label for="labels">Labels <span class="muted">(comma-separated)</span></label>
+        <input id="labels" name="labels" type="text" autocomplete="off" placeholder="Human, AI" />
+        <p class="hint">In output order. For one sigmoid output, the negative label then the positive one. Leave empty to use the model's own.</p>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="max_length">Max tokens</label>
+          <input id="max_length" name="max_length" type="number" min="1" inputmode="numeric" placeholder="Model default" />
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Text preparation</legend>
+      <p class="hint">
+        Applied in order before the text is tokenized, to match how the training data was cleaned. One step per
+        line: a named step, a regular expression rule <code>pattern =&gt; replacement</code> (use <code>$1</code> for
+        groups, <code>\n</code> for a line break), or a{' '}
+        <a href="https://huggingface.co/docs/tokenizers/api/normalizers">tokenizers normalizer</a> as JSON, like{' '}
+        <code>{"{"}"type": "NFKC"{"}"}</code>.
+      </p>
+      <div class="steps" id="steps"></div>
+      <div class="field">
+        <label for="preprocess" class="visually-hidden">Steps</label>
+        <textarea id="preprocess" name="preprocess" class="mono small" rows="5" spellcheck="false" placeholder="nfkc&#10;straight_quotes&#10;_URL_\d+_ =&gt;"></textarea>
+      </div>
+      <div class="row try">
+        <div class="field">
+          <label for="try">Try it</label>
+          <textarea id="try" class="small" rows="3" placeholder="Paste a sample text">“Smart quotes” cost $1,250.50 at 11:40.</textarea>
+        </div>
+        <div class="field">
+          <span class="label">Result</span>
+          <pre id="try-out" class="try-out mono"></pre>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Long texts</legend>
+      <p class="hint">Split texts into overlapping windows of words, score each, and combine.</p>
+      <div class="row row--4">
+        <div class="field">
+          <label for="words">Words</label>
+          <input id="words" name="words" type="number" min="1" inputmode="numeric" placeholder="Off" />
+        </div>
+        <div class="field">
+          <label for="stride">Stride</label>
+          <input id="stride" name="stride" type="number" min="1" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="min_tail">Min tail</label>
+          <input id="min_tail" name="min_tail" type="number" min="0" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="aggregate">Combine</label>
+          <select id="aggregate" name="aggregate">
+            <option value="">Mean</option>
+            <option value="max">Max</option>
+            <option value="second">2nd highest</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Decision</legend>
+      <div class="row">
+        <div class="field">
+          <label for="decision_label">Label</label>
+          <input id="decision_label" name="decision_label" type="text" autocomplete="off" placeholder="AI" />
+        </div>
+        <div class="field">
+          <label for="thresholds">Thresholds <span class="muted">(a number, or name = value per line)</span></label>
+          <textarea id="thresholds" name="thresholds" class="mono small" rows="3" placeholder="1 in 1,000 false positives = 0.5"></textarea>
+        </div>
+      </div>
+    </fieldset>
+  </form>
+
+  <section class="out">
+    <h2>Link</h2>
+    <div class="link">
+      <input id="link" class="mono" type="text" readonly aria-label="Link" />
+      <button id="copy-link" class="button button--quiet" type="button">Copy</button>
+      <a id="open" class="button" target="_self">Open</a>
+    </div>
+    <p id="link-error" class="error" role="alert" hidden></p>
+
+    <h2>loupette.json</h2>
+    <textarea id="json" class="mono json" spellcheck="false" aria-label="loupette.json"></textarea>
+    <p id="json-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="copy-json" class="button button--quiet" type="button">Copy</button>
+      <button id="download" class="button button--quiet" type="button">Download</button>
+      <a class="docs" href="/docs/loupette-json.md">All fields</a>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { DEFAULTS, fromFragment, runUrl, type Config } from '../lib/config';
+  import { ManifestError, parseManifest, parseStep, prune, STEPS, type Manifest, type Step } from '../lib/manifest';
+  import { preprocess } from '../lib/text';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const form = $<HTMLFormElement>('spec');
+  const f = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  const json = $<HTMLTextAreaElement>('json');
+
+  // Fields the form doesn't show (examples, explicit head layers) live in
+  // `base` and survive edits to the form.
+  let base: Record<string, any> = {};
+  let runtime: Pick<Config, 'device' | 'dtype'> = DEFAULTS;
+  try {
+    const c = fromFragment(location.hash);
+    if (c?.spec) base = structuredClone(c.spec);
+    else if (c?.source) base = { model: c.source };
+    if (c) runtime = { device: c.device, dtype: c.dtype };
+  } catch {
+    /* damaged link: start empty */
+  }
+
+  const numOrU = (v: string) => (v.trim() === '' ? undefined : Number(v));
+
+  // Steps as text, one per line: a step name, `pattern => replacement` (with
+  // \n, \t and \\ escapes in the replacement and optional "(flags: i)"), or a
+  // tokenizer normalizer as one-line JSON, e.g. {"type": "NFKC"}.
+  const ESC: Record<string, string> = { n: '\n', t: '\t', '\\': '\\' };
+  function stepsFromText(text: string): unknown[] {
+    return text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        if (line.startsWith('{')) {
+          try {
+            return JSON.parse(line);
+          } catch {
+            return line; // reported as an unknown step
+          }
+        }
+        const i = line.indexOf(' =>');
+        if (i < 0) return line;
+        let rest = line.slice(i + 3).replace(/^ /, '');
+        const flags = rest.match(/\s*\(flags: (\w*)\)$/);
+        if (flags) rest = rest.slice(0, flags.index);
+        const rule = [line.slice(0, i).trim(), rest.replace(/\\([nt\\])/g, (_, c: string) => ESC[c])];
+        return flags ? [...rule, flags[1]] : rule;
+      });
+  }
+  function stepsToText(steps: unknown): string {
+    if (steps && typeof steps === 'object' && !Array.isArray(steps)) steps = [steps];
+    if (!Array.isArray(steps)) return '';
+    return steps
+      .map((st) => {
+        if (st && typeof st === 'object' && !Array.isArray(st)) return JSON.stringify(st);
+        if (!Array.isArray(st)) return String(st);
+        const [p, r = '', flags] = st as string[];
+        const rep = r.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+        return `${p} =>${rep ? ' ' + rep : ''}${flags != null ? ` (flags: ${flags})` : ''}`;
+      })
+      .join('\n');
+  }
+
+  // Buttons that add a named step.
+  for (const [name, title] of Object.entries(STEPS)) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip mono', textContent: name, title });
+    b.addEventListener('click', () => {
+      const ta = f('preprocess') as HTMLTextAreaElement;
+      ta.value = (ta.value.trimEnd() ? ta.value.trimEnd() + '\n' : '') + name;
+      update();
+    });
+    $('steps').append(b);
+  }
+
+  function preview() {
+    const out = $('try-out');
+    try {
+      const steps = stepsFromText(f('preprocess').value).map((st, i) => parseStep(st, `Line ${i + 1}`)) as Step[];
+      out.textContent = preprocess($<HTMLTextAreaElement>('try').value, steps);
+      out.dataset.error = 'false';
+    } catch (e) {
+      out.textContent = (e as Error).message;
+      out.dataset.error = 'true';
+    }
+  }
+  const list = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean);
+
+  function fromForm(): Record<string, any> {
+    const m = structuredClone(base);
+    const v = (n: string) => f(n).value.trim() || undefined;
+    Object.assign(m, {
+      name: v('name'),
+      description: v('description'),
+      model: v('model'),
+      revision: v('revision'),
+      dtype: v('dtype'),
+      labels: list(f('labels').value).length ? list(f('labels').value) : undefined,
+      max_length: numOrU(f('max_length').value),
+    });
+    const weights = v('weights');
+    const head = typeof m.head === 'object' ? m.head : {};
+    const pooling = v('pooling');
+    const output = v('output');
+    // The short form, "head": "url", unless there is more to say.
+    m.head = !weights ? undefined : pooling || output || head.layers ? { ...head, weights, pooling, output } : weights;
+    const steps = stepsFromText(f('preprocess').value);
+    m.preprocess = steps.length ? steps : undefined;
+    const words = numOrU(f('words').value);
+    m.window = words ? { words, stride: numOrU(f('stride').value), min_tail: numOrU(f('min_tail').value), aggregate: v('aggregate') } : undefined;
+    // One threshold can be a bare number; several are "name = value" lines.
+    const thresholds: Record<string, number> = {};
+    for (const line of f('thresholds').value.split('\n')) {
+      const i = line.lastIndexOf('=');
+      if (i > 0 && line.slice(i + 1).trim() !== '') thresholds[line.slice(0, i).trim()] = Number(line.slice(i + 1));
+      else if (i < 0 && line.trim()) thresholds[line.trim()] = Number(line);
+    }
+    const t = Object.entries(thresholds);
+    m.decision =
+      !v('decision_label') && !t.length
+        ? undefined
+        : t.length === 1 && t[0][0] === String(t[0][1])
+          ? { label: v('decision_label'), threshold: t[0][1] }
+          : { label: v('decision_label'), thresholds };
+    return prune(m);
+  }
+
+  function toForm(m: Record<string, any>) {
+    const set = (n: string, x: unknown) => (f(n).value = x == null ? '' : String(x));
+    set('name', m.name);
+    set('description', m.description);
+    set('model', m.model);
+    set('revision', m.revision);
+    set('dtype', m.dtype && m.dtype !== 'auto' ? m.dtype : '');
+    set('labels', m.labels?.join(', '));
+    set('max_length', m.max_length);
+    const head = typeof m.head === 'string' ? { weights: m.head } : (m.head ?? {});
+    set('weights', head.weights);
+    set('pooling', head.pooling === 'cls' ? 'cls' : '');
+    set('output', head.output);
+    set('preprocess', stepsToText(m.preprocess));
+    set('words', m.window?.words);
+    set('stride', m.window?.stride);
+    set('min_tail', m.window?.min_tail);
+    set('aggregate', m.window?.aggregate === 'mean' ? '' : m.window?.aggregate);
+    set('decision_label', m.decision?.label);
+    const thresholds: Record<string, unknown> = { ...m.decision?.thresholds };
+    if (m.decision?.threshold != null) thresholds[String(m.decision.threshold)] = m.decision.threshold;
+    set('thresholds', Object.entries(thresholds).map(([k, x]) => (k === String(x) ? k : `${k} = ${x}`)).join('\n'));
+  }
+
+  /** JSON with short lists of plain values, like ["Human", "AI"], kept on one line. */
+  function pretty(v: unknown, indent = ''): string {
+    if (Array.isArray(v)) {
+      const one = '[' + v.map((x) => JSON.stringify(x)).join(', ') + ']';
+      if (v.every((x) => x === null || typeof x !== 'object') && one.length + indent.length < 76) return one;
+      const inner = indent + '  ';
+      return '[\n' + v.map((x) => inner + pretty(x, inner)).join(',\n') + '\n' + indent + ']';
+    }
+    if (v && typeof v === 'object') {
+      const inner = indent + '  ';
+      const entries = Object.entries(v).map(([k, x]) => `${inner}${JSON.stringify(k)}: ${pretty(x, inner)}`);
+      return entries.length ? '{\n' + entries.join(',\n') + '\n' + indent + '}' : '{}';
+    }
+    return JSON.stringify(v);
+  }
+
+  function showLink(m: Record<string, any>) {
+    const linkError = $('link-error');
+    let manifest: Manifest | null = null;
+    try {
+      if (!m.model) throw new ManifestError('Enter a base model.');
+      manifest = parseManifest(m);
+    } catch (e) {
+      linkError.textContent = (e as Error).message;
+    }
+    linkError.hidden = !!manifest;
+    const url = manifest ? runUrl({ spec: manifest, ...runtime }) : '';
+    $<HTMLInputElement>('link').value = url;
+    $<HTMLAnchorElement>('open').toggleAttribute('href', !!url);
+    if (url) $<HTMLAnchorElement>('open').href = url;
+    $<HTMLButtonElement>('copy-link').disabled = !url;
+  }
+
+  function update() {
+    const m = fromForm();
+    json.value = pretty(m);
+    $('json-error').hidden = true;
+    showLink(m);
+    preview();
+  }
+
+  form.addEventListener('input', update);
+  json.addEventListener('input', () => {
+    const err = $('json-error');
+    try {
+      const m = JSON.parse(json.value);
+      if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('loupette.json must be a JSON object.');
+      base = m;
+      toForm(m);
+      err.hidden = true;
+      showLink(m);
+      preview();
+    } catch (e) {
+      err.textContent = (e as Error).message;
+      err.hidden = false;
+    }
+  });
+
+  const flash = (b: HTMLElement, text: string) => {
+    const was = b.textContent;
+    b.textContent = text;
+    setTimeout(() => (b.textContent = was), 1600);
+  };
+  $('copy-link').addEventListener('click', (e) =>
+    navigator.clipboard.writeText($<HTMLInputElement>('link').value).then(() => flash(e.currentTarget as HTMLElement, 'Copied'), () => {}),
+  );
+  $('copy-json').addEventListener('click', (e) =>
+    navigator.clipboard.writeText(json.value + '\n').then(() => flash(e.currentTarget as HTMLElement, 'Copied'), () => {}),
+  );
+  $('download').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json.value + '\n'], { type: 'application/json' }));
+    a.download = 'loupette.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  toForm(base);
+  update();
+  if (location.hash) history.replaceState(null, '', location.pathname);
+</script>
+
+<style>
+  .intro { padding-block: 3rem 1.5rem; display: grid; gap: 0.5rem; }
+  .intro p { max-width: 36rem; }
+
+  fieldset { border: 0; border-top: 1px solid var(--rule); margin: 0; padding: 1.25rem 0 1.5rem; min-width: 0; }
+  legend { float: left; width: 100%; padding: 0; margin-bottom: 0.75rem; font-weight: 700; font-size: var(--step-0); }
+  legend + * { clear: both; }
+  fieldset > .hint { margin-bottom: 1rem; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; align-items: start; }
+  .row--4 { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
+  .row .field + .field { margin-top: 0; }
+  .field + .row, .row + .field { margin-top: 1rem; }
+  .steps { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
+  .steps :global(.chip) {
+    font-size: 0.75rem; padding: 0.15rem 0.55rem; cursor: pointer; color: var(--ink-soft);
+    background: transparent; border: 1px solid var(--rule-strong); border-radius: 999px;
+  }
+  .steps :global(.chip:hover) { background: var(--paper-raised); color: var(--ink); }
+  .try-out {
+    margin: 0; min-height: 4.6rem; padding: 0.55rem 0.75rem; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    background: var(--paper-raised); border-radius: var(--radius);
+  }
+  .try-out[data-error='true'] { color: var(--accent); }
+  textarea.small { min-height: 0; font-size: 0.8rem; }
+
+  .out { border-top: 1px solid var(--rule); padding-top: 1.5rem; display: grid; gap: 0.75rem; }
+  .out h2 + * { margin-top: -0.25rem; }
+  .out h2:not(:first-child) { margin-top: 1rem; }
+  .link { display: flex; gap: 0.5rem; }
+  .link input { flex: 1; min-width: 0; font-size: 0.8rem; }
+  .json { min-height: 16rem; font-size: 0.8rem; line-height: 1.45; }
+  .error { color: var(--accent); font-size: var(--step--1); }
+  .actions { margin-top: 0; }
+  .docs { margin-left: auto; font-size: var(--step--1); }
+
+  @media (max-width: 36rem) {
+    .row, .row--4 { grid-template-columns: 1fr 1fr; }
+  }
+</style>

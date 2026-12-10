@@ -1,0 +1,51 @@
+{
+  "$schema": "https://loupette.pages.dev/loupette.schema.json",
+  "name": "Wizard Boxer v2",
+  "description": "Open AI-text detector: ModernBERT-base fine-tuned on human and AI-mirrored text. Trained on English passages of 50+ words.",
+  "model": "./",
+  "dtype": "fp32",
+  "head": "head.safetensors",
+  "labels": ["Human", "AI"],
+  "max_length": 512,
+  "preprocess": [
+    "nfkc",
+    "newlines",
+    ["\\[([^\\]]+)\\]\\(_URL_\\d+_\\)", "$1"],
+    ["_URL_\\d+_", ""],
+    ["([a-z])\\.([A-Z][a-z])", "$1. $2"],
+    "straight_quotes",
+    "mask_digits",
+    "blank_lines"
+  ],
+  "window": {"words": 300, "stride": 250, "min_tail": 80, "aggregate": "second"},
+  "decision": {
+    "label": "AI",
+    "thresholds": {
+      "1 in 1,000 false positives": 0.5,
+      "1 in 10,000 false positives": 0.99613
+    }
+  },
+  "examples": [
+    {
+      "text": "I've been meaning to write this up since the trip. We left Denver around 6 and the pass was already a mess, chains required, a semi jackknifed near the tunnel. My brother kept saying we should turn back but we'd paid for two nights so we pushed on. Got to the cabin at 11:40, no power, the owner's 'backup generator' turned out to be a car battery and an inverter. Honestly it was one of the best weekends I've had in years. We played cards by headlamp and ate cold chili out of the can.",
+      "expect": {
+        "Human": 0.41125,
+        "AI": 0.58875
+      }
+    },
+    {
+      "text": "Remote work has fundamentally reshaped the modern workplace, offering both significant opportunities and notable challenges. On one hand, it provides employees with greater flexibility, eliminates lengthy commutes, and can improve work-life balance. On the other hand, it can lead to feelings of isolation, blur the boundaries between professional and personal life, and make collaboration more difficult. Ultimately, the success of remote work depends on clear communication, thoughtful policies, and a culture of trust. Organizations that strike the right balance will be well-positioned to thrive in this evolving landscape.",
+      "expect": {
+        "Human": 0.00012,
+        "AI": 0.99988
+      }
+    },
+    {
+      "text": "I've been meaning to write this up since the trip. We left Denver around 6 and the pass was already a mess, chains required, a semi jackknifed near the tunnel. My brother kept saying we should turn back but we'd paid for two nights so we pushed on. Got to the cabin at 11:40, no power, the owner's 'backup generator' turned out to be a car battery and an inverter. Honestly it was one of the best weekends I've had in years. We played cards by headlamp and ate cold chili out of the can.\n\nRemote work has fundamentally reshaped the modern workplace, offering both significant opportunities and notable challenges. On one hand, it provides employees with greater flexibility, eliminates lengthy commutes, and can improve work-life balance. On the other hand, it can lead to feelings of isolation, blur the boundaries between professional and personal life, and make collaboration more difficult. Ultimately, the success of remote work depends on clear communication, thoughtful policies, and a culture of trust. Organizations that strike the right balance will be well-positioned to thrive in this evolving landscape.\n\nI've been meaning to write this up since the trip. We left Boise around 6 and the pass was already a mess, chains required, a semi jackknifed near the tunnel. My brother kept saying we should turn back but we'd paid for two nights so we pushed on. Got to the cabin at 11:40, no power, the owner's 'backup generator' turned out to be a car battery and an inverter. Honestly it was one of the best weekends I've had in years. We played cards by headlamp and ate cold chili out of the can.\n\nHybrid work has fundamentally reshaped the modern workplace, offering both significant opportunities and notable challenges. On one hand, it provides employees with greater flexibility, eliminates lengthy commutes, and can improve work-life balance. On the other hand, it can lead to feelings of isolation, blur the boundaries between professional and personal life, and make collaboration more difficult. Ultimately, the success of remote work depends on clear communication, thoughtful policies, and a culture of trust. Organizations that strike the right balance will be well-positioned to thrive in this evolving landscape.\n\nI've been meaning to write this up since the trip. We left Denver around 6 and the pass was already a mess, chains required, a semi jackknifed near the tunnel. My brother kept saying we should turn back but we'd paid for two nights so we pushed on. Got to the cabin at 11:40, no power, the owner's 'b",
+      "expect": {
+        "Human": 0.10467,
+        "AI": 0.89533
+      }
+    }
+  ]
+}

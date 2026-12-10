@@ -6,7 +6,8 @@
     "dev": "node scripts/copy-ort.mjs && astro dev",
     "build": "node scripts/copy-ort.mjs && astro build && node scripts/build-sw.mjs",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "test": "vitest run"
   },
   "repository": {
     "type": "git",
@@ -18,12 +19,15 @@
   "homepage": "https://github.com/ddimmery/loupette#readme",
   "dependencies": {
     "@fontsource/monaspace-argon": "^5.3.1",
+    "@huggingface/tokenizers": "^0.2.0",
     "@huggingface/transformers": "^4.3.2",
     "astro": "^7.4.14"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "typescript": "^6.0.3"
+    "ajv": "^8.20.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "private": true,
   "type": "module",

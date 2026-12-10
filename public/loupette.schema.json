@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://loupette.pages.dev/loupette.schema.json",
+  "title": "loupette.json",
+  "description": "Describes how Loupette runs a text classifier in the browser. Guide: https://loupette.pages.dev/docs/loupette-json.md",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+    "name": { "type": "string", "minLength": 1, "description": "Page title." },
+    "description": { "type": "string", "minLength": 1, "description": "Shown under the title." },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "default": "./",
+      "description": "Hugging Face ID (owner/name), absolute URL, or relative URL starting with ./ or ../ of a folder in the transformers.js layout: config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx. With a head, the ONNX model must output last_hidden_state."
+    },
+    "revision": { "type": "string", "minLength": 1, "description": "Hub branch, tag or commit, for a Hub ID model." },
+    "dtype": {
+      "enum": ["auto", "fp32", "fp16", "q8", "q4"],
+      "default": "auto",
+      "description": "Precision. Use fp32 when scores are compared to calibrated thresholds or reference values."
+    },
+    "head": {
+      "description": "A small head applied to the pooled hidden states: a .safetensors URL (mean pooling, the single [n, hidden] weight found automatically), or an object.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["weights"],
+          "properties": {
+            "$comment": { "type": "string" },
+            "weights": { "type": "string", "minLength": 1, "description": "URL of the .safetensors file. Only the named tensors are downloaded." },
+            "pooling": { "enum": ["mean", "cls"], "default": "mean" },
+            "layers": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Linear layers in order, by tensor name, in PyTorch nn.Linear [out, in] layout.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["weight"],
+                "properties": {
+                  "weight": { "type": "string", "minLength": 1 },
+                  "bias": { "type": "string", "minLength": 1 },
+                  "activation": { "enum": ["none", "tanh", "relu", "gelu"], "description": "Applied after this layer; ignored on the last layer." }
+                }
+              }
+            },
+            "output": { "enum": ["sigmoid", "softmax"], "description": "Default: sigmoid for one output, softmax for more." }
+          }
+        }
+      ]
+    },
+    "labels": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "description": "Labels in output order. With one sigmoid output: [negative, positive]. Default: the model's id2label."
+    },
+    "max_length": { "type": "integer", "minimum": 1, "description": "Tokens per text or window. Default: the tokenizer's limit." },
+    "preprocess": {
+      "description": "Text cleanup applied in order before tokenizing; the result is trimmed. A list of steps, or one tokenizers normalizer object.",
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        { "$ref": "#/$defs/normalizer" }
+      ]
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["words"],
+      "description": "Score long texts as overlapping windows of whitespace-separated words.",
+      "properties": {
+        "$comment": { "type": "string" },
+        "words": { "type": "integer", "minimum": 1 },
+        "stride": { "type": "integer", "minimum": 1, "description": "Default: words (no overlap)." },
+        "min_tail": { "type": "integer", "minimum": 0, "default": 0 },
+        "aggregate": { "enum": ["mean", "max", "second"], "default": "mean" }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "description": "Show a verdict: the label is shown when its score is at or above the threshold.",
+      "properties": {
+        "$comment": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "threshold": { "type": "number" },
+        "thresholds": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "number" },
+          "description": "Named thresholds; the first is the default."
+        }
+      },
+      "anyOf": [{ "required": ["threshold"] }, { "required": ["thresholds"] }]
+    },
+    "examples": {
+      "type": "array",
+      "description": "Example buttons. With expect, Loupette warns if its scores differ by more than 0.01.",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1 },
+              "expect": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Reference scores by label." }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "oneOf": [
+        {
+          "enum": ["nfc", "nfkc", "newlines", "straight_quotes", "mask_digits", "blank_lines", "collapse_whitespace", "lowercase", "strip_urls"],
+          "description": "A named step."
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "prefixItems": [
+            { "type": "string", "minLength": 1, "description": "JavaScript regular expression." },
+            { "type": "string", "description": "Replacement; $1 is the first group, $$ a literal $." },
+            { "type": "string", "description": "Flags. Default: gu (or g if the pattern needs it)." }
+          ],
+          "description": "A rule: [pattern, replacement, flags?]."
+        },
+        { "$ref": "#/$defs/normalizer" }
+      ]
+    },
+    "normalizer": {
+      "type": "object",
+      "description": "A Hugging Face tokenizers normalizer, as in tokenizer.json. Replace content is inserted literally.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["NFC", "NFD", "NFKC", "NFKD", "Lowercase", "Strip", "StripAccents", "Replace", "Prepend", "BertNormalizer", "Precompiled", "Sequence"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "Replace" } } },
+          "then": {
+            "required": ["pattern", "content"],
+            "properties": {
+              "pattern": {
+                "type": "object",
+                "oneOf": [
+                  { "required": ["String"], "properties": { "String": { "type": "string" } } },
+                  { "required": ["Regex"], "properties": { "Regex": { "type": "string" } } }
+                ]
+              },
+              "content": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "Sequence" } } },
+          "then": { "required": ["normalizers"], "properties": { "normalizers": { "type": "array", "items": { "$ref": "#/$defs/normalizer" } } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "Prepend" } } },
+          "then": { "required": ["prepend"], "properties": { "prepend": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "Precompiled" } } },
+          "then": { "required": ["precompiled_charsmap"] }
+        }
+      ]
+    }
+  }
+}
