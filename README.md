@@ -105,3 +105,8 @@ re-wrapped losslessly as woff2 with no glyph changes. The license is in
 `src/assets/fonts/LICENSE-MgOpen.txt`.
 [Monaspace Argon](https://github.com/githubnext/monaspace) (OFL 1.1, via
 Fontsource) sets model URLs.
+
+## License
+
+Apache License 2.0; see [LICENSE](LICENSE). The fonts keep their own licenses
+(above), and each example model keeps its original license.

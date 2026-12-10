@@ -2,6 +2,7 @@
   "name": "loupette",
   "version": "0.1.0",
   "description": "Run text classifiers in your browser.",
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "node scripts/copy-ort.mjs && astro dev",
     "build": "node scripts/copy-ort.mjs && astro build && node scripts/build-sw.mjs",
