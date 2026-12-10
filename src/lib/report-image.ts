@@ -3,6 +3,7 @@
 // report ID and the date on the right. The text appears only if asked for.
 import qrcode from 'qrcode-generator';
 import { addPngText, groupHex, PNG_KEYWORD, type Report } from './report';
+import { MARK_BARREL, MARK_BARS, MARK_BAR_WIDTH } from './mark';
 
 const W = 1200;
 const MIN_H = 630;
@@ -132,14 +133,12 @@ function layout(ctx: CanvasRenderingContext2D, r: Report, link: string | null, t
     ctx.save();
     ctx.translate(PAD_X, y);
     ctx.scale(28 / 24, 28 / 24);
+    fill(t.accent);
+    ctx.fill(new Path2D(MARK_BARREL), 'evenodd');
     ctx.strokeStyle = t.accent;
-    ctx.lineWidth = 2.25;
+    ctx.lineWidth = MARK_BAR_WIDTH;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(10, 10, 6.5, 0, Math.PI * 2);
-    ctx.moveTo(15, 15);
-    ctx.lineTo(21, 21);
-    ctx.stroke();
+    ctx.stroke(new Path2D(MARK_BARS));
     ctx.restore();
   }
   text('Loupette · classification report', PAD_X + 38, y + 21, sans(20), t.muted);
