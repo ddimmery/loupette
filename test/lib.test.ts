@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromFragment, toFragment } from '../src/lib/config';
 import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
 import { compact, decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
 import { SafetensorsFile } from '../src/lib/safetensors';
-import { plan } from '../src/lib/source';
+import { configUrl, plan, resolveSource } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
 
 const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupette.json', import.meta.url), 'utf8'));
@@ -83,7 +83,28 @@ describe('discovery', () => {
 
   it('treats other URLs as a manifest or a folder', () => {
     expect(plan('https://x.org/m.json')).toEqual({ manifest: 'https://x.org/m.json' });
+    expect(configUrl({ model: 'o/n' })).toBe('https://huggingface.co/o/n/resolve/main/config.json');
+    expect(configUrl({ model: 'o/n', revision: 'v2' })).toBe('https://huggingface.co/o/n/resolve/v2/config.json');
+    expect(configUrl({ model: 'https://x.org/models/a/' })).toBe('https://x.org/models/a/config.json');
     expect(plan('https://x.org/models/a/')).toEqual({ manifest: 'https://x.org/models/a/loupette.json', fallback: { model: 'https://x.org/models/a' } });
+  });
+});
+
+describe('resolveSource', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stub = (status: (url: string) => number) =>
+    vi.stubGlobal('fetch', async (url: string) => new Response(status(url) === 200 ? '{}' : null, { status: status(url) }));
+
+  it('explains a repo with neither loupette.json nor config.json', async () => {
+    stub(() => 404);
+    await expect(resolveSource('o/n')).rejects.toThrow(/nothing at o\/n that Loupette can run/);
+    stub(() => 401);
+    await expect(resolveSource('o/n')).rejects.toThrow(/doesn't exist on Hugging Face, or is private/);
+  });
+
+  it('falls back to a bare model that has a config.json', async () => {
+    stub((url) => (url.endsWith('config.json') ? 200 : 404));
+    await expect(resolveSource('o/n')).resolves.toEqual({ manifest: { model: 'o/n' } });
   });
 });
 

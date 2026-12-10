@@ -67,6 +67,23 @@ export function plan(input: string): Plan {
   return { manifest: `${trimSlash(u.href)}/${MANIFEST_FILE}`, fallback: { model: trimSlash(u.href) } };
 }
 
+/** Where a bare model's config.json lives. */
+export function configUrl(m: Manifest): string {
+  return isHubId(m.model)
+    ? `https://huggingface.co/${m.model}/resolve/${m.revision ?? 'main'}/config.json`
+    : `${trimSlash(m.model)}/config.json`;
+}
+
+/** HTTP status of a URL, or 0 if it couldn't be reached. */
+async function statusOf(url: string): Promise<number> {
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
 const CACHE = 'loupette-manifests';
 
 /** Network first; the last good copy keeps links working offline. */
@@ -107,7 +124,21 @@ export async function resolveSource(input: string): Promise<Resolved> {
       throw new ManifestError(`${p.manifest}: ${(e as Error).message}`);
     }
   }
-  if (p.fallback) return { manifest: p.fallback };
+  if (p.fallback) {
+    // Without a loupette.json the address must be a transformers.js model. Say
+    // so plainly when it isn't, rather than letting the loader fail on a
+    // missing config. Network failures fall through to the loader's own errors.
+    const missing = status === 0 ? 0 : await statusOf(configUrl(p.fallback));
+    if (missing === 401 || missing === 404) {
+      throw new ManifestError(
+        missing === 401 && isHubId(p.fallback.model)
+          ? `${p.fallback.model} doesn't exist on Hugging Face, or is private. Loupette can only open public models.`
+          : `There is nothing at ${input.trim()} that Loupette can run: no ${MANIFEST_FILE}, and no config.json of a transformers.js (ONNX) model. ` +
+              `Models in other formats, such as scikit-learn pickles, can't run in Loupette.`,
+      );
+    }
+    return { manifest: p.fallback };
+  }
   throw new ManifestError(
     status === 0
       ? `Could not read ${p.manifest}. Check the address, and that its host allows cross-origin requests (CORS).`
