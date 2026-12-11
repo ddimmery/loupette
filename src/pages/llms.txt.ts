@@ -6,11 +6,15 @@ const text = `# Loupette
 > loupette.json file; a link to a Hugging Face model, a repository or a folder
 > containing one opens a page that scores text locally.
 
+To make a model run in Loupette, follow the guide below from Step 1: convert
+the model if needed, write its loupette.json, check the reference scores, and
+give the person the /run#model=… link. There is no form; the file is the
+whole configuration.
+
 ## Docs
 
 - [How to write loupette.json](/docs/loupette-json.md): step-by-step guide, field reference, errors and complete examples
 - [JSON Schema](/loupette.schema.json): machine-checkable definition of loupette.json
-- [Builder](/new): fill in a form to get a link and a loupette.json
 - [Verify](/verify): check a report image saved from a classification: model commit, settings hash, text hash, and a rerun of the scores
 
 ## Examples

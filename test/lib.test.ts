@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromFragment, toFragment } from '../src/lib/config';
 import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
-import { compact, decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
+import { compact, parseManifest } from '../src/lib/manifest';
 import { SafetensorsFile } from '../src/lib/safetensors';
 import { configUrl, plan, resolveSource } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
@@ -43,12 +43,6 @@ describe('manifest', () => {
     expect(compact(m)).toEqual({ model: 'o/n', head: 'https://x.org/h.safetensors', decision: { label: 'AI', threshold: 0.7 } });
     expect(parseManifest({ model: 'o/n', preprocess: [' NFKC '] }).preprocess).toEqual(['nfkc']);
   });
-
-  it('round-trips through a link token, including non-ASCII text', () => {
-    const m = parseManifest({ ...wizard, model: 'o/n', head: { weights: 'https://x.org/h.safetensors' } });
-    expect(decodeManifest(encodeManifest(m))).toEqual(m);
-    expect(encodeManifest(m)).toMatch(/^[\w-]+$/);
-  });
 });
 
 describe('links', () => {
@@ -56,12 +50,12 @@ describe('links', () => {
     expect(fromFragment('#model=Xenova/toxic-bert&dtype=q8')).toMatchObject({ source: 'Xenova/toxic-bert', dtype: 'q8', device: 'auto' });
   });
 
-  it('round-trips sources and embedded manifests', () => {
+  it('round-trips sources and options', () => {
     const c = fromFragment('#model=github.com/benjamin-recht/wizard-boxer')!;
     expect(c.source).toBe('https://github.com/benjamin-recht/wizard-boxer');
     expect(toFragment(c)).toBe('model=https://github.com/benjamin-recht/wizard-boxer');
-    const spec = parseManifest({ model: 'o/n', name: 'X' });
-    expect(fromFragment('#' + toFragment({ spec, device: 'wasm', dtype: 'auto' }))).toEqual({ spec, name: undefined, device: 'wasm', dtype: 'auto' });
+    expect(fromFragment('#' + toFragment({ source: 'o/n', name: 'X', device: 'wasm', dtype: 'auto' }))).toEqual({ source: 'o/n', name: 'X', device: 'wasm', dtype: 'auto' });
+    expect(fromFragment('#spec=abc')).toBeNull();
   });
 });
 

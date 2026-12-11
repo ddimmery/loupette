@@ -18,14 +18,14 @@ classifiers, or a base encoder with a small fine-tuned head in a
   code and share `/run#model=github.com/you/repo`. It names the base model,
   the head weights, labels, text preprocessing, long-text windows, decision
   thresholds and reference examples.
-- **The form.** [`/new`](https://loupette.pages.dev/new) builds a manifest
-  from a few fields. It gives you a self-contained link (`/run#spec=…`) and
-  the `loupette.json` to commit.
+- **An AI assistant.** Porting a model (converting it, translating its
+  text cleanup, checking its scores) is work for a coding agent, so there is
+  no form. Point one at [`/llms.txt`](https://loupette.pages.dev/llms.txt)
+  and the model's address; the home page shows a prompt to copy.
 
 | Parameter | Values                                                            | Default |
 | --------- | ----------------------------------------------------------------- | ------- |
 | `model`   | Hub ID, Hub or GitHub URL, `loupette.json` URL, or folder URL     | —       |
-| `spec`    | a manifest embedded in the link (made by `/new`)                  | —       |
 | `name`    | display name                                                      | derived |
 | `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
 | `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
@@ -98,7 +98,6 @@ src/lib/report.ts      reports: hashes, /verify links, PNG metadata
 src/lib/report-image.ts draws a report as a PNG card (canvas, QR code)
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
-src/pages/new.astro    form that builds a manifest and link
 src/pages/verify.astro checks a report image or link
 tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/

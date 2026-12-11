@@ -12,8 +12,6 @@ in order. Everything you need is on this page.
 - JSON Schema: <https://loupette.pages.dev/loupette.schema.json>. Add
   `"$schema": "https://loupette.pages.dev/loupette.schema.json"` to the file
   to get validation in editors.
-- Interactive form with a live preview of text cleanup:
-  <https://loupette.pages.dev/new>
 - Source of truth for parsing: `src/lib/manifest.ts` in
   <https://github.com/ddimmery/loupette>
 
@@ -377,9 +375,8 @@ value like `owner/name` is read as a Hugging Face ID. For
 
 ### Step 13. Verify
 
-1. Validate against the schema, or paste the file into
-   <https://loupette.pages.dev/new> (the JSON box). Errors are shown under
-   the link.
+1. Validate against the schema. Opening the link also reports any error in
+   the file, naming the field.
 2. Open the link. The status line should read "Ready". If it shows an
    error, see the table below.
 3. No warning about reference scores should appear. Click each example and
@@ -423,7 +420,6 @@ fields are an error, to catch typos. `$schema` and `$comment` are allowed.
 | The manifest lists N labels, but the head produces M scores | Wrong number of labels. | One sigmoid output needs 2 labels (Step 5). |
 | … is not a step | Misspelled step name. | Use a name from the Step 7 table. |
 | Scores here differ from the model's reference scores by up to … | Cleanup, windows, `max_length`, pooling or precision differ from the original. | Compare each against the code; set `"dtype": "fp32"`. |
-| … is a relative path, which only works in a loupette.json file | A link (`#spec=`) cannot hold relative URLs. | Use absolute URLs, or commit the file and link to it. |
 
 ## Complete examples
 
@@ -513,5 +509,3 @@ weights on Hugging Face:
 | `https://…/<folder>` | `<folder>/loupette.json` | loads the folder as a model |
 
 The last good copy of each file is cached, so links keep working offline.
-The form at <https://loupette.pages.dev/new> can also embed a whole
-manifest in a link (`#spec=…`) with no file at all.

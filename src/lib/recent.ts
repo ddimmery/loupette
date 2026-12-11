@@ -16,7 +16,7 @@ export function listRecent(): Recent[] {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]');
     if (!Array.isArray(raw)) return [];
     return raw
-      .filter((r) => r && r.config && (typeof r.config.source === 'string' || typeof r.config.spec === 'object'))
+      .filter((r) => r && r.config && typeof r.config.source === 'string')
       .map((r) => ({
         config: normalize(r.config),
         title: typeof r.title === 'string' ? r.title : undefined,
