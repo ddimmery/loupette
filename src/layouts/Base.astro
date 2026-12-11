@@ -28,7 +28,10 @@ const {
   <body>
     <header class="site-header">
       <div class="wrap site-header__inner">
-        <a class="wordmark" href="/"><Mark />Loupette</a>
+        <div class="brand">
+          <a class="wordmark" href="/"><Mark />Loupette</a>
+          <span class="tagline">classifies text in your browser</span>
+        </div>
         <slot name="header" />
       </div>
     </header>
@@ -37,7 +40,6 @@ const {
     </main>
     <footer class="site-footer">
       <div class="wrap site-footer__inner">
-        <span>Runs entirely in your browser.</span>
         <a href="https://github.com/ddimmery/loupette">Source</a>
       </div>
     </footer>
