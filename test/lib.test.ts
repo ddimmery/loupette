@@ -76,6 +76,16 @@ describe('discovery', () => {
     expect(plan('https://github.com/a/b/blob/dev/models/x.json')).toEqual({ manifest: 'https://raw.githubusercontent.com/a/b/dev/models/x.json' });
   });
 
+  it('reads gists through gist.githubusercontent.com', () => {
+    const root = 'https://gist.githubusercontent.com/you/1a2b3c/raw';
+    expect(plan('gist.github.com/you/1a2b3c')).toEqual({ manifest: `${root}/loupette.json`, also: [root] });
+    const rev = 'f'.repeat(40);
+    expect(plan(`https://gist.github.com/you/1a2b3c/${rev}`).manifest).toBe(`${root}/${rev}/loupette.json`);
+    expect(plan(`${root}/${rev}/detector.json`)).toEqual({ manifest: `${root}/${rev}/detector.json` });
+    expect(plan(root)).toEqual({ manifest: `${root}/loupette.json`, also: [root] });
+    expect(() => plan('https://gist.github.com/1a2b3c')).toThrow(/owner's name.*gist\.github\.com\/<user>\/1a2b3c/);
+  });
+
   it('treats other URLs as a manifest or a folder', () => {
     expect(plan('https://x.org/m.json')).toEqual({ manifest: 'https://x.org/m.json' });
     expect(configUrl({ model: 'o/n' })).toBe('https://huggingface.co/o/n/resolve/main/config.json');
@@ -95,6 +105,15 @@ describe('resolveSource', () => {
     await expect(resolveSource('o/n')).rejects.toThrow(/nothing at o\/n that Loupette can run/);
     stub(() => 401);
     await expect(resolveSource('o/n')).rejects.toThrow(/doesn't exist on Hugging Face, or is private/);
+  });
+
+  it("reads a gist's only file when it isn't named loupette.json", async () => {
+    vi.stubGlobal('caches', undefined);
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.endsWith('/raw') ? new Response('{"model": "o/n", "name": "From a gist"}', { status: 200 }) : new Response(null, { status: 404 }),
+    );
+    const r = await resolveSource('gist.github.com/you/1a2b3c');
+    expect(r).toEqual({ manifest: { model: 'o/n', name: 'From a gist' }, from: 'https://gist.githubusercontent.com/you/1a2b3c/raw' });
   });
 
   it('falls back to a bare model that has a config.json', async () => {

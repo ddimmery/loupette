@@ -17,7 +17,8 @@ import Base from '../layouts/Base.astro';
       <input id="model" name="model" class="mono" type="text" required autocomplete="off" spellcheck="false"
         placeholder="owner/name, github.com/…, https://…" aria-describedby="model-hint" />
       <p id="model-hint" class="hint">
-        A Hugging Face model, a GitHub repository with a <code>loupette.json</code>, or a link to one.
+        A Hugging Face model, or a GitHub gist or repository with a <code>loupette.json</code>.
+        <a href="/check">Check a loupette.json</a>.
       </p>
     </div>
     <div class="field">
@@ -62,6 +63,7 @@ import Base from '../layouts/Base.astro';
       assistant to do it, for example:
     </p>
     <pre class="port__prompt mono">Read https://loupette.pages.dev/llms.txt, then make &lt;the model's Hugging Face or GitHub address&gt; run in Loupette, matching its original scores, and give me the link.</pre>
+    <p class="muted">An assistant can write the <code>loupette.json</code> to a gist, so nothing needs re-uploading when the model is already on Hugging Face, and test it at <a href="/check">/check</a>.</p>
   </section>
 
   <section id="recent" class="recent" hidden>

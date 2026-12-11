@@ -3,12 +3,14 @@
 A `loupette.json` tells [Loupette](https://loupette.pages.dev) how to run a
 text classifier in the browser: which ONNX model to load, an optional small
 head to apply on top, how to clean text first, and how to show the scores.
-Commit it to a GitHub repository or a Hugging Face model repo, and anyone
-can open the model at `https://loupette.pages.dev/run#model=<repo>`.
+Put it in a GitHub gist, a GitHub repository or a Hugging Face model repo,
+and anyone can open the model at `https://loupette.pages.dev/run#model=<address>`.
 
 This page is written for both people and AI agents. Follow the procedure
 in order. Everything you need is on this page.
 
+- Checker: `https://loupette.pages.dev/check#model=<address>` validates the
+  file, finds the files it names, and runs its examples (Step 13).
 - JSON Schema: <https://loupette.pages.dev/loupette.schema.json>. Add
   `"$schema": "https://loupette.pages.dev/loupette.schema.json"` to the file
   to get validation in editors.
@@ -359,12 +361,19 @@ URL of the original page (shown as a link):
 "author": "Benjamin Recht",
 "homepage": "https://github.com/benjamin-recht/wizard-boxer"
 ```
- Commit `loupette.json`:
 
-- **GitHub repo root:** open with `#model=github.com/owner/repo`.
+Then put `loupette.json` where a browser can read it:
+
+- **A GitHub gist:** open with `#model=gist.github.com/<user>/<id>`. Name
+  the file `loupette.json`, or make it the gist's only file. This is the
+  quickest way to describe a model you don't control: the gist holds only
+  the manifest, so `model` (and `head`) must be a Hugging Face ID or a full
+  URL. Add `/<revision>` to pin a gist revision.
+- **GitHub repo root:** `#model=github.com/owner/repo`.
 - **GitHub subfolder or branch:** `#model=github.com/owner/repo/tree/<ref>/<dir>`.
 - **Hugging Face model repo root:** `#model=owner/name`.
-- **Any other file:** `#model=https://host/path/to/file.json`.
+- **Any other file:** `#model=https://host/path/to/file.json`, from a host
+  that sends CORS headers.
 
 The full link is `https://loupette.pages.dev/run#model=<that>`.
 
@@ -375,12 +384,24 @@ value like `owner/name` is read as a Hugging Face ID. For
 
 ### Step 13. Verify
 
-1. Validate against the schema. Opening the link also reports any error in
-   the file, naming the field.
-2. Open the link. The status line should read "Ready". If it shows an
-   error, see the table below.
-3. No warning about reference scores should appear. Click each example and
-   compare with the original implementation.
+Open `https://loupette.pages.dev/check#model=<address>`, with the same
+address as in Step 12 (or paste the file's contents into the box on
+<https://loupette.pages.dev/check>). It checks, in order:
+
+1. the file: JSON syntax, unknown or ill-formed fields, labels that don't
+   line up with `decision` or `expect`, and missing reference scores;
+2. the files it names: the model's `config.json`, `tokenizer.json` and the
+   ONNX file for `dtype`, the head's tensors and shapes, and the number of
+   outputs against `labels`;
+3. the scores: it loads the model and scores every example, comparing with
+   `expect` (to within 0.01).
+
+The first line of the result, the element `#summary`, ends in a state in
+its `data-result` attribute: `pass`, `fail`, or `unverified` (no errors, but
+no `expect` scores to compare with). Each finding below it is marked ✓
+(passed), ✗ (must fix), ! (may be wrong) or · (worth knowing). Fix every ✗
+and recheck until it passes. An agent with a headless browser can wait for
+`data-result` to leave `running` and read the page's text.
 
 ## Field reference
 
@@ -505,6 +526,7 @@ weights on Hugging Face:
 | `github.com/owner/repo` | `https://raw.githubusercontent.com/owner/repo/HEAD/loupette.json` | error |
 | `github.com/owner/repo/tree/<ref>/<dir>` | `…/<ref>/<dir>/loupette.json` | error |
 | `github.com/owner/repo/blob/<ref>/<path>.json` | that file | error |
+| `gist.github.com/<user>/<id>[/<revision>]` | `https://gist.githubusercontent.com/<user>/<id>/raw[/<revision>]/loupette.json`, else the gist's first file | error |
 | `https://…/<file>.json` | that file | error |
 | `https://…/<folder>` | `<folder>/loupette.json` | loads the folder as a model |
 

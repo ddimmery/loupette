@@ -14,8 +14,10 @@ classifiers, or a base encoder with a small fine-tuned head in a
 - **A link.** `/run#model=owner/name` opens a Hugging Face text classifier
   straight to a text box. The configuration lives in the URL fragment,
   which browsers never send to a server.
-- **A repository.** Commit a [`loupette.json`](docs/loupette-json.md) next to your
-  code and share `/run#model=github.com/you/repo`. It names the base model,
+- **A gist or repository.** Put a [`loupette.json`](docs/loupette-json.md) in
+  a GitHub gist, or next to your code, and share
+  `/run#model=gist.github.com/you/<id>` or `/run#model=github.com/you/repo`.
+  A gist is enough to describe someone else's model on Hugging Face. It names the base model,
   the head weights, labels, text preprocessing, long-text windows, decision
   thresholds and reference examples.
 - **An AI assistant.** Porting a model (converting it, translating its
@@ -23,9 +25,14 @@ classifiers, or a base encoder with a small fine-tuned head in a
   no form. Point one at [`/llms.txt`](https://loupette.pages.dev/llms.txt)
   and the model's address; the home page shows a prompt to copy.
 
+[`/check`](https://loupette.pages.dev/check) checks a `loupette.json` by
+address (`/check#model=…`) or pasted: its fields, the files it names, and
+the examples' scores against their `expect` values. Loading errors on the
+run page link to it.
+
 | Parameter | Values                                                            | Default |
 | --------- | ----------------------------------------------------------------- | ------- |
-| `model`   | Hub ID, Hub or GitHub URL, `loupette.json` URL, or folder URL     | —       |
+| `model`   | Hub ID, Hub, GitHub or gist URL, `loupette.json` URL, or folder URL | —     |
 | `name`    | display name                                                      | derived |
 | `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
 | `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
@@ -84,7 +91,8 @@ npm test         # unit tests (vitest)
 ## How it fits together
 
 ```
-src/lib/manifest.ts    loupette.json format: validation, link encoding
+src/lib/manifest.ts    loupette.json format: validation
+src/lib/check.ts       checks of a manifest, its files and its examples
 src/lib/source.ts      input (Hub ID, GitHub repo, URL) -> manifest
 src/lib/config.ts      configuration <-> URL fragment
 src/lib/recent.ts      recently used configurations (localStorage)
@@ -98,6 +106,7 @@ src/lib/report.ts      reports: hashes, /verify links, PNG metadata
 src/lib/report-image.ts draws a report as a PNG card (canvas, QR code)
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
+src/pages/check.astro  checks a loupette.json and runs its examples
 src/pages/verify.astro checks a report image or link
 tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/

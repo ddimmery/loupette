@@ -170,7 +170,7 @@ function resolveUrl(ref: string, base: string | undefined, what: string, allowHu
     return fail(
       base || /^[a-z][\w+.-]*:/i.test(ref)
         ? `${what} must be ${allowHub ? 'a Hugging Face ID or ' : ''}an http(s) URL.`
-        : `${what} is a relative path ("${ref}"), which only works in a loupette.json file. Use a full URL.`,
+        : `${what} is a relative path ("${ref}"), which is read relative to the address of the loupette.json. Check the file by its address, or use a full URL.`,
     );
   }
 }

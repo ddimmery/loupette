@@ -7,13 +7,15 @@ const text = `# Loupette
 > containing one opens a page that scores text locally.
 
 To make a model run in Loupette, follow the guide below from Step 1: convert
-the model if needed, write its loupette.json, check the reference scores, and
-give the person the /run#model=… link. There is no form; the file is the
+the model if needed, write its loupette.json (a GitHub gist is enough when
+the model is already on Hugging Face), check it with /check#model=... until it
+passes, and give the person the /run#model=... link. There is no form; the file is the
 whole configuration.
 
 ## Docs
 
 - [How to write loupette.json](/docs/loupette-json.md): step-by-step guide, field reference, errors and complete examples
+- [Check](/check): /check#model=<address> validates a loupette.json, finds the files it names and runs its examples against their expected scores; the result is in #summary[data-result] (pass, fail or unverified)
 - [JSON Schema](/loupette.schema.json): machine-checkable definition of loupette.json
 - [Verify](/verify): check a report image saved from a classification: model commit, settings hash, text hash, and a rerun of the scores
 
