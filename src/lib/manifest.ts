@@ -170,14 +170,14 @@ function resolveUrl(ref: string, base: string | undefined, what: string, allowHu
     return fail(
       base || /^[a-z][\w+.-]*:/i.test(ref)
         ? `${what} must be ${allowHub ? 'a Hugging Face ID or ' : ''}an http(s) URL.`
-        : `${what} is a relative path ("${ref}"), which only works in a loupette.json file. Use a full URL.`,
+        : `${what} is a relative path ("${ref}"), which is read relative to the address of the loupette.json. Check the file by its address, or use a full URL.`,
     );
   }
 }
 
 /**
  * Validate a manifest and resolve its URLs against `base`, the URL it was read
- * from (none for one embedded in a link). Unknown keys are dropped.
+ * from. Unknown keys are an error.
  */
 export function parseManifest(input: unknown, base?: string): Manifest {
   const o = obj(input, 'The manifest');
@@ -314,7 +314,7 @@ function parseNormalizer(n: Record<string, unknown>, what: string): Normalizer {
   return n as Normalizer;
 }
 
-/** The shortest equivalent form, for writing loupette.json and links. */
+/** The shortest equivalent form, as hashed into reports. */
 export function compact(m: Manifest): Record<string, unknown> {
   const out: Record<string, unknown> = { ...prune(m) };
   const h = m.head;
@@ -350,20 +350,4 @@ export function toBase64Url(bytes: Uint8Array): string {
 export function fromBase64Url(token: string): Uint8Array {
   const bin = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-
-// Manifests embedded in links: base64url of the JSON, so a link is one opaque,
-// copy-safe token.
-export function encodeManifest(m: Manifest): string {
-  return toBase64Url(new TextEncoder().encode(JSON.stringify(compact(m))));
-}
-
-export function decodeManifest(token: string): Manifest {
-  let json: string;
-  try {
-    json = new TextDecoder().decode(fromBase64Url(token));
-  } catch {
-    throw new ManifestError('The model description in this link is damaged.');
-  }
-  return parseManifest(JSON.parse(json));
 }

@@ -103,19 +103,20 @@ import Base from '../layouts/Base.astro';
     const c = config;
     $('title').textContent = displayName(c);
     $('app').hidden = false;
+    $('status-text').textContent = 'Reading model description…';
+    resolveSource(c.source).then(
+      ({ manifest }) => start(c, manifest),
+      (e) => showError((e as Error).message),
+    );
+  }
+
+  /** Show a load error, with a link to check the model's loupette.json in detail. */
+  function showError(message: string) {
     const statusText = $('status-text');
-    const status = $('status');
-    if (c.spec) start(c, c.spec);
-    else {
-      statusText.textContent = 'Reading model description…';
-      resolveSource(c.source!).then(
-        ({ manifest }) => start(c, manifest),
-        (e) => {
-          status.dataset.state = 'error';
-          statusText.textContent = (e as Error).message;
-        },
-      );
-    }
+    $('status').dataset.state = 'error';
+    statusText.textContent = `${message} `;
+    const a = Object.assign(document.createElement('a'), { href: `/check#${toFragment(config!)}`, textContent: 'Check this model' });
+    statusText.append(a);
   }
 
   async function start(config: Config, manifest: Manifest) {
@@ -140,8 +141,8 @@ import Base from '../layouts/Base.astro';
       credit.hidden = false;
     }
     const edit = $<HTMLAnchorElement>('edit');
-    // Settings opens the builder with this model's full description.
-    edit.href = `/new#${toFragment({ ...config, spec: manifest })}`;
+    // Settings opens the home form with this link's name, device and precision.
+    edit.href = `/#${toFragment(config)}`;
     edit.hidden = false;
     addRecent(config, manifest.name);
 
@@ -223,8 +224,7 @@ import Base from '../layouts/Base.astro';
       },
       onError(message) {
         meter.hidden = true;
-        status.dataset.state = 'error';
-        statusText.textContent = message;
+        showError(message);
       },
     });
 

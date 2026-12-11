@@ -1,5 +1,5 @@
-// Turns whatever someone pastes (a Hugging Face ID or URL, a GitHub repo, a
-// manifest URL, a model folder) into a manifest. Where a loupette.json is
+// Turns whatever someone pastes (a Hugging Face ID or URL, a GitHub repo or
+// gist, a manifest URL, a model folder) into a manifest. Where a loupette.json is
 // expected but absent, the input is treated as a bare transformers.js model.
 import { isHubId, ManifestError, parseManifest, type Manifest } from './manifest';
 
@@ -8,6 +8,8 @@ export const MANIFEST_FILE = 'loupette.json';
 interface Plan {
   /** Where to look for a manifest. */
   manifest: string;
+  /** Where else to look, in order, if there is nothing at `manifest`. */
+  also?: string[];
   /** What to load if there is none; undefined means a manifest is required. */
   fallback?: Manifest;
 }
@@ -17,7 +19,7 @@ const trimSlash = (s: string) => s.replace(/\/+$/, '');
 /** Accept `github.com/…` and `huggingface.co/…` without a scheme. */
 export function normalizeSource(input: string): string {
   const s = input.trim();
-  if (/^(www\.)?(github\.com|huggingface\.co|hf\.co)\//i.test(s)) return `https://${s}`;
+  if (/^(www\.)?(github\.com|gist\.github\.com|huggingface\.co|hf\.co)\//i.test(s)) return `https://${s}`;
   return s;
 }
 
@@ -53,6 +55,26 @@ export function plan(input: string): Plan {
     };
   }
 
+  // https://gist.github.com/user/id[/revision], or a raw gist URL. Raw gist
+  // files send CORS headers but need the owner's name in the path. A gist
+  // holds only the manifest: there is no model to fall back to. Its file is
+  // loupette.json, or else the gist's only (or first) file.
+  if (/^gist\.(github|githubusercontent)\.com$/i.test(u.hostname)) {
+    const raw = u.hostname.toLowerCase().startsWith('gist.githubusercontent');
+    const [user, id, ...rest] = parts;
+    if (!id) {
+      throw new ManifestError(
+        user && /^[0-9a-f]+$/i.test(user)
+          ? `Include the owner's name in the gist address: gist.github.com/<user>/${user}.`
+          : "Give the gist's full address, like gist.github.com/you/1a2b3c….",
+      );
+    }
+    if (raw && rest.at(-1)?.endsWith('.json')) return { manifest: u.href };
+    const rev = raw ? rest.slice(1).find((p) => /^[0-9a-f]{40}$/i.test(p)) : rest.find((p) => /^[0-9a-f]{40}$/i.test(p));
+    const root = `https://gist.githubusercontent.com/${user}/${id}/raw${rev ? `/${rev}` : ''}`;
+    return { manifest: `${root}/${MANIFEST_FILE}`, also: [root] };
+  }
+
   // https://github.com/owner/repo[/tree|blob/ref[/path]] -> raw.githubusercontent.com,
   // which, unlike github.com and its release downloads, sends CORS headers.
   if (/^(www\.)?github\.com$/i.test(u.hostname) && parts.length >= 2) {
@@ -67,15 +89,20 @@ export function plan(input: string): Plan {
   return { manifest: `${trimSlash(u.href)}/${MANIFEST_FILE}`, fallback: { model: trimSlash(u.href) } };
 }
 
+/** The URL of a file in a manifest's model folder. */
+export function modelFile(m: Manifest, path: string): string {
+  return isHubId(m.model)
+    ? `https://huggingface.co/${m.model}/resolve/${encodeURIComponent(m.revision ?? 'main')}/${path}`
+    : `${trimSlash(m.model)}/${path}`;
+}
+
 /** Where a bare model's config.json lives. */
 export function configUrl(m: Manifest): string {
-  return isHubId(m.model)
-    ? `https://huggingface.co/${m.model}/resolve/${m.revision ?? 'main'}/config.json`
-    : `${trimSlash(m.model)}/config.json`;
+  return modelFile(m, 'config.json');
 }
 
 /** HTTP status of a URL, or 0 if it couldn't be reached. */
-async function statusOf(url: string): Promise<number> {
+export async function statusOf(url: string): Promise<number> {
   try {
     const res = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
     return res.status;
@@ -114,14 +141,26 @@ export interface Resolved {
   from?: string;
 }
 
-export async function resolveSource(input: string): Promise<Resolved> {
+/** Where the manifest for an address is, and what it says, unparsed. */
+export async function fetchManifest(input: string): Promise<{ url: string; json?: unknown; status: number; plan: Plan }> {
   const p = plan(input);
-  const { status, json } = await fetchJson(p.manifest);
+  let first: { url: string; json?: unknown; status: number } | undefined;
+  for (const url of [p.manifest, ...(p.also ?? [])]) {
+    const { status, json } = await fetchJson(url);
+    first ??= { url, status, json };
+    if (json !== undefined) return { url, json, status, plan: p };
+    if (status !== 404) break;
+  }
+  return { ...first!, plan: p };
+}
+
+export async function resolveSource(input: string): Promise<Resolved> {
+  const { url, status, json, plan: p } = await fetchManifest(input);
   if (json !== undefined) {
     try {
-      return { manifest: parseManifest(json, p.manifest), from: p.manifest };
+      return { manifest: parseManifest(json, url), from: url };
     } catch (e) {
-      throw new ManifestError(`${p.manifest}: ${(e as Error).message}`);
+      throw new ManifestError(`${url}: ${(e as Error).message}`);
     }
   }
   if (p.fallback) {

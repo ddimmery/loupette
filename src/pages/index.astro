@@ -17,8 +17,8 @@ import Base from '../layouts/Base.astro';
       <input id="model" name="model" class="mono" type="text" required autocomplete="off" spellcheck="false"
         placeholder="owner/name, github.com/…, https://…" aria-describedby="model-hint" />
       <p id="model-hint" class="hint">
-        A Hugging Face model, a GitHub repository with a <code>loupette.json</code>, or a link to one.
-        Have weights but no description? <a href="/new">Describe the model</a>.
+        A Hugging Face model, or a GitHub gist or repository with a <code>loupette.json</code>.
+        <a href="/check">Check a loupette.json</a>.
       </p>
     </div>
     <div class="field">
@@ -56,6 +56,16 @@ import Base from '../layouts/Base.astro';
     </div>
   </form>
 
+  <section class="port">
+    <h2>A model that won't open?</h2>
+    <p class="muted">
+      Most classifiers need converting, a description of how they clean and split text, or both. Ask an AI coding
+      assistant to do it, for example:
+    </p>
+    <pre class="port__prompt mono">Read https://loupette.pages.dev/llms.txt, then make &lt;the model's Hugging Face or GitHub address&gt; run in Loupette, matching its original scores, and give me the link.</pre>
+    <p class="muted">An assistant can write the <code>loupette.json</code> to a gist, so nothing needs re-uploading when the model is already on Hugging Face, and test it at <a href="/check">/check</a>.</p>
+  </section>
+
   <section id="recent" class="recent" hidden>
     <h2>Recent</h2>
     <ul id="recent-list"></ul>
@@ -83,17 +93,10 @@ import Base from '../layouts/Base.astro';
   const error = document.getElementById('form-error')!;
   const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement;
 
-  // "Edit" on the run page links here with the configuration in the fragment.
-  let prefill: Config | null = null;
-  try {
-    prefill = fromFragment(location.hash);
-  } catch {
-    /* a damaged link: start empty */
-  }
-  if (prefill?.spec) {
-    location.replace(`/new${location.hash}`);
-  } else if (prefill) {
-    field('model').value = prefill.source!;
+  // "Settings" on the run page links here with the configuration in the fragment.
+  const prefill = fromFragment(location.hash);
+  if (prefill) {
+    field('model').value = prefill.source;
     field('name').value = prefill.name ?? '';
     field('device').value = prefill.device;
     field('dtype').value = prefill.dtype;
@@ -136,7 +139,7 @@ import Base from '../layouts/Base.astro';
         const name = config.name ?? title ?? displayName(config);
         li.querySelector('.recent__name')!.textContent = name;
         const model = li.querySelector('.recent__model')!;
-        model.textContent = config.source ?? 'Described in the link';
+        model.textContent = config.source;
         model.toggleAttribute('hidden', name === config.source);
         const remove = li.querySelector('button')!;
         remove.setAttribute('aria-label', `Remove ${name} from recent`);
@@ -155,6 +158,12 @@ import Base from '../layouts/Base.astro';
 <style>
   .intro { padding-block: 3rem 2rem; display: grid; gap: 0.4rem; }
   .error { margin-top: 1rem; color: var(--accent); font-size: var(--step--1); }
+
+  .port { margin-top: 3rem; display: grid; gap: 0.5rem; }
+  .port__prompt {
+    margin: 0; padding: 0.75rem 1rem; white-space: pre-wrap; font-size: 0.8rem;
+    background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--radius);
+  }
 
   .recent { margin-top: 3rem; }
   .recent ul { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--rule); }
