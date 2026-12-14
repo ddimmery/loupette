@@ -20,7 +20,7 @@ The manifest reproduces the package's `preprocess.normalize` and
 
 | Model | Hugging Face | Open in Loupette |
 | --- | --- | --- |
-| v3, neural half | [ddimmery/econ-ai-detector-v3](https://huggingface.co/ddimmery/econ-ai-detector-v3) | <https://loupette.pages.dev/run#model=ddimmery/econ-ai-detector-v3> |
+| v3, neural half | [ddimmery/econ-ai-detector-v3](https://huggingface.co/ddimmery/econ-ai-detector-v3) | <https://loupette.org/run#model=ddimmery/econ-ai-detector-v3> |
 
 That repo is an unofficial ONNX conversion. It isn't affiliated with or
 endorsed by the author. This folder also opens with

@@ -20,8 +20,8 @@ Hub ID alone opens it:
 
 | Model | Hugging Face | Open in Loupette |
 | --- | --- | --- |
-| v3 (v0.3.1) | [ddimmery/wizard-boxer-v3](https://huggingface.co/ddimmery/wizard-boxer-v3) | <https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v3> |
-| v2 (v0.2.0) | [ddimmery/wizard-boxer-v2](https://huggingface.co/ddimmery/wizard-boxer-v2) | <https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v2> |
+| v3 (v0.3.1) | [ddimmery/wizard-boxer-v3](https://huggingface.co/ddimmery/wizard-boxer-v3) | <https://loupette.org/run#model=ddimmery/wizard-boxer-v3> |
+| v2 (v0.2.0) | [ddimmery/wizard-boxer-v2](https://huggingface.co/ddimmery/wizard-boxer-v2) | <https://loupette.org/run#model=ddimmery/wizard-boxer-v2> |
 
 The v3 bag-of-words model is mirrored unchanged at
 [ddimmery/wizard-boxer-tfidf](https://huggingface.co/ddimmery/wizard-boxer-tfidf).

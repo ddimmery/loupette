@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromFragment, toFragment } from '../src/lib/config';
 import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
-import { compact, decodeManifest, encodeManifest, parseManifest } from '../src/lib/manifest';
+import { compact, parseManifest } from '../src/lib/manifest';
 import { SafetensorsFile } from '../src/lib/safetensors';
 import { configUrl, plan, resolveSource } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
@@ -43,12 +43,6 @@ describe('manifest', () => {
     expect(compact(m)).toEqual({ model: 'o/n', head: 'https://x.org/h.safetensors', decision: { label: 'AI', threshold: 0.7 } });
     expect(parseManifest({ model: 'o/n', preprocess: [' NFKC '] }).preprocess).toEqual(['nfkc']);
   });
-
-  it('round-trips through a link token, including non-ASCII text', () => {
-    const m = parseManifest({ ...wizard, model: 'o/n', head: { weights: 'https://x.org/h.safetensors' } });
-    expect(decodeManifest(encodeManifest(m))).toEqual(m);
-    expect(encodeManifest(m)).toMatch(/^[\w-]+$/);
-  });
 });
 
 describe('links', () => {
@@ -56,12 +50,12 @@ describe('links', () => {
     expect(fromFragment('#model=Xenova/toxic-bert&dtype=q8')).toMatchObject({ source: 'Xenova/toxic-bert', dtype: 'q8', device: 'auto' });
   });
 
-  it('round-trips sources and embedded manifests', () => {
+  it('round-trips sources and options', () => {
     const c = fromFragment('#model=github.com/benjamin-recht/wizard-boxer')!;
     expect(c.source).toBe('https://github.com/benjamin-recht/wizard-boxer');
     expect(toFragment(c)).toBe('model=https://github.com/benjamin-recht/wizard-boxer');
-    const spec = parseManifest({ model: 'o/n', name: 'X' });
-    expect(fromFragment('#' + toFragment({ spec, device: 'wasm', dtype: 'auto' }))).toEqual({ spec, name: undefined, device: 'wasm', dtype: 'auto' });
+    expect(fromFragment('#' + toFragment({ source: 'o/n', name: 'X', device: 'wasm', dtype: 'auto' }))).toEqual({ source: 'o/n', name: 'X', device: 'wasm', dtype: 'auto' });
+    expect(fromFragment('#spec=abc')).toBeNull();
   });
 });
 
@@ -80,6 +74,16 @@ describe('discovery', () => {
     );
     expect(plan('https://github.com/a/b/tree/main/standalone').manifest).toBe('https://raw.githubusercontent.com/a/b/main/standalone/loupette.json');
     expect(plan('https://github.com/a/b/blob/dev/models/x.json')).toEqual({ manifest: 'https://raw.githubusercontent.com/a/b/dev/models/x.json' });
+  });
+
+  it('reads gists through gist.githubusercontent.com', () => {
+    const root = 'https://gist.githubusercontent.com/you/1a2b3c/raw';
+    expect(plan('gist.github.com/you/1a2b3c')).toEqual({ manifest: `${root}/loupette.json`, also: [root] });
+    const rev = 'f'.repeat(40);
+    expect(plan(`https://gist.github.com/you/1a2b3c/${rev}`).manifest).toBe(`${root}/${rev}/loupette.json`);
+    expect(plan(`${root}/${rev}/detector.json`)).toEqual({ manifest: `${root}/${rev}/detector.json` });
+    expect(plan(root)).toEqual({ manifest: `${root}/loupette.json`, also: [root] });
+    expect(() => plan('https://gist.github.com/1a2b3c')).toThrow(/owner's name.*gist\.github\.com\/<user>\/1a2b3c/);
   });
 
   it('treats other URLs as a manifest or a folder', () => {
@@ -101,6 +105,15 @@ describe('resolveSource', () => {
     await expect(resolveSource('o/n')).rejects.toThrow(/nothing at o\/n that Loupette can run/);
     stub(() => 401);
     await expect(resolveSource('o/n')).rejects.toThrow(/doesn't exist on Hugging Face, or is private/);
+  });
+
+  it("reads a gist's only file when it isn't named loupette.json", async () => {
+    vi.stubGlobal('caches', undefined);
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.endsWith('/raw') ? new Response('{"model": "o/n", "name": "From a gist"}', { status: 200 }) : new Response(null, { status: 404 }),
+    );
+    const r = await resolveSource('gist.github.com/you/1a2b3c');
+    expect(r).toEqual({ manifest: { model: 'o/n', name: 'From a gist' }, from: 'https://gist.githubusercontent.com/you/1a2b3c/raw' });
   });
 
   it('falls back to a bare model that has a config.json', async () => {

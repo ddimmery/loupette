@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="About · Loupette">
+  <section class="intro">
+    <h1>About</h1>
+    <p>
+      Loupette is a project created by <a href="https://ddimmery.com">Drew Dimmery</a>, inspired by the{' '}
+      <a href="https://github.com/benjamin-recht/wizard-boxer">Wizard Boxer</a> project for open source AI text detection.
+      The idea is that such models should never require sharing sensitive text with a third party model provider and
+      instead can be run directly in the browser, locally. Loupette is, itself,{' '}
+      <a href="https://github.com/ddimmery/loupette">open source</a>, so feel free to open an{' '}
+      <a href="https://github.com/ddimmery/loupette/issues">issue</a> or a{' '}
+      <a href="https://github.com/ddimmery/loupette/pulls">pull request</a>.
+    </p>
+  </section>
+</Base>
+
+<style>
+  .intro { padding-block: 3rem 2rem; display: grid; gap: 0.75rem; max-width: 40rem; }
+</style>

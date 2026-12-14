@@ -1,0 +1,277 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Check a loupette.json · Loupette" description="Check that a loupette.json is valid, that the files it names are there, and that the model reproduces its reference scores.">
+  <section class="intro">
+    <h1>Check a loupette.json.</h1>
+    <p class="muted">
+      Checks that the file is valid and the files it names are there. It then loads the model and checks that the
+      examples score what the file says they should. Nothing is uploaded.
+    </p>
+  </section>
+
+  <form id="form" class="panel" novalidate>
+    <div class="field">
+      <label for="input">Address or file</label>
+      <textarea id="input" class="mono small" rows="3" spellcheck="false" autocomplete="off" required
+        placeholder="gist.github.com/you/…, github.com/you/repo, owner/name, or paste the JSON" aria-describedby="input-hint"></textarea>
+      <p id="input-hint" class="hint">
+        Where the <code>loupette.json</code> is (a gist, a GitHub or Hugging Face repository, or a URL), or its contents.
+        Relative paths like <code>"./"</code> only work when it's checked by address.
+      </p>
+    </div>
+    <div class="actions">
+      <button id="submit" class="button" type="submit">Check</button>
+    </div>
+  </form>
+
+  <section id="out" class="out" hidden>
+    <p id="summary" class="summary" role="status" aria-live="polite" data-result="running">Checking…</p>
+    <div class="actions">
+      <a id="open" class="button button--quiet" hidden>Open in Loupette</a>
+    </div>
+
+    <h2 class="section-label">The file</h2>
+    <p id="source" class="source mono muted" hidden></p>
+    <ul id="lint" class="checks"></ul>
+
+    <div id="probe-part" hidden>
+      <h2 class="section-label">The files it names</h2>
+      <ul id="probe" class="checks"></ul>
+    </div>
+
+    <div id="run-part" hidden>
+      <h2 class="section-label">Reference scores</h2>
+      <p id="run-status" class="run-status muted"></p>
+      <div id="meter" class="meter" hidden><div id="meter-fill"></div></div>
+      <ul id="examples" class="checks"></ul>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { compare, lint, parseJson, probe, readManifest, TOLERANCE, type Finding } from '../lib/check';
+  import { Classifier } from '../lib/classifier';
+  import { fromFragment, normalize, runUrl, toFragment, type Config } from '../lib/config';
+  import { ManifestError, type Manifest } from '../lib/manifest';
+  import { fetchManifest, isValidSource } from '../lib/source';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const form = $<HTMLFormElement>('form');
+  const input = $<HTMLTextAreaElement>('input');
+  const summary = $('summary');
+
+  let classifier: Classifier | null = null;
+  let run = 0;
+
+  function item(f: Finding): HTMLLIElement {
+    const li = document.createElement('li');
+    li.dataset.level = f.level;
+    li.textContent = f.text;
+    return li;
+  }
+
+  function finish(result: 'pass' | 'fail' | 'unverified', text: string) {
+    summary.dataset.result = result;
+    summary.textContent = text;
+  }
+
+  const problems = (n: number) => `Failed: ${n} problem${n > 1 ? 's' : ''} to fix.`;
+
+  async function check(value: string, options?: Pick<Config, 'device' | 'dtype'>) {
+    const id = ++run;
+    classifier?.terminate();
+    classifier = null;
+    const stale = () => id !== run;
+
+    $('out').hidden = false;
+    $('probe-part').hidden = true;
+    $('run-part').hidden = true;
+    $('lint').replaceChildren();
+    $('probe').replaceChildren();
+    $('examples').replaceChildren();
+    $('open').hidden = true;
+    $('source').hidden = true;
+    summary.dataset.result = 'running';
+    summary.textContent = 'Reading the file…';
+
+    const findings: Finding[] = [];
+    const show = (list: string, fs: Finding[]) => {
+      findings.push(...fs);
+      $(list).append(...fs.map(item));
+    };
+    const errors = () => findings.filter((f) => f.level === 'error').length;
+
+    // Read the file, from the box or from its address.
+    let json: unknown;
+    let from: string | undefined;
+    let config: Config | undefined;
+    if (value.startsWith('{')) {
+      const parsed = parseJson(value);
+      if ('error' in parsed) return show('lint', [{ level: 'error', text: parsed.error }]), finish('fail', problems(1));
+      json = parsed.json;
+      history.replaceState(null, '', location.pathname);
+    } else {
+      if (!isValidSource(value)) {
+        show('lint', [{ level: 'error', text: 'Enter an address like gist.github.com/you/…, github.com/you/repo or owner/name, or paste the JSON.' }]);
+        return finish('fail', problems(1));
+      }
+      config = normalize({ source: value, ...options });
+      history.replaceState(null, '', `#${toFragment(config)}`);
+      try {
+        const got = await fetchManifest(value);
+        if (stale()) return;
+        if (got.json !== undefined) {
+          json = got.json;
+          from = got.url;
+        } else if (got.plan.fallback && got.status === 404) {
+          // No loupette.json: the address is a bare model, as on the run page.
+          json = got.plan.fallback;
+          show('lint', [{ level: 'note', text: `There is no loupette.json at ${got.url}, so the address is checked as a bare model.` }]);
+        } else {
+          const why = got.status === 0 ? 'Check the address, and that its host allows cross-origin requests (CORS).' : `HTTP ${got.status}.`;
+          show('lint', [{ level: 'error', text: `Could not read ${got.url}. ${why}` }]);
+          return finish('fail', problems(1));
+        }
+      } catch (e) {
+        if (!(e instanceof ManifestError)) throw e;
+        show('lint', [{ level: 'error', text: e.message }]);
+        return finish('fail', problems(1));
+      }
+      if (from) {
+        $('source').textContent = from;
+        $('source').hidden = false;
+      }
+      const open = $<HTMLAnchorElement>('open');
+      open.href = runUrl(config);
+      open.hidden = false;
+    }
+
+    const read = readManifest(json, from);
+    if ('error' in read) return show('lint', [read.error]), finish('fail', problems(1));
+    const manifest = read.manifest;
+    show('lint', lint(manifest, from));
+
+    summary.textContent = 'Looking for the model…';
+    $('probe-part').hidden = false;
+    const found = await probe(manifest);
+    if (stale()) return;
+    show('probe', found);
+    if (errors()) return finish('fail', problems(errors()));
+
+    await runExamples(manifest, config, stale, errors);
+  }
+
+  function runExamples(manifest: Manifest, config: Config | undefined, stale: () => boolean, errors: () => number): Promise<void> {
+    $('run-part').hidden = false;
+    const status = $('run-status');
+    const meter = $('meter');
+    const fill = $('meter-fill');
+    const list = $('examples');
+    const examples = manifest.examples ?? [];
+    summary.textContent = 'Loading the model…';
+    status.textContent = 'Loading the model…';
+
+    return new Promise((done) => {
+      const c = new Classifier(manifest, config?.device ?? 'auto', config?.dtype ?? 'auto', {
+        onProgress(stage, loaded, total) {
+          if (stale() || !total) return;
+          meter.hidden = false;
+          fill.style.width = `${(100 * loaded) / total}%`;
+          status.textContent = `${stage === 'runtime' ? 'Loading runtime' : 'Downloading model'}… ${(loaded / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} MB`;
+        },
+        async onReady(r) {
+          if (stale()) return;
+          meter.hidden = true;
+          status.textContent = `Ran on ${r.device === 'webgpu' ? 'WebGPU' : 'WebAssembly'} at ${r.dtype === 'default' ? 'the default precision' : r.dtype}. Labels: ${r.labels.join(', ')}.`;
+          let failed = 0;
+          let compared = 0;
+          for (const [i, ex] of examples.entries()) {
+            summary.textContent = `Scoring example ${i + 1} of ${examples.length}…`;
+            let li: HTMLLIElement;
+            try {
+              const { scores, windows } = await c.classify(ex.text);
+              if (stale()) return;
+              const res = compare(ex.expect, scores);
+              const head = `Example ${i + 1}${windows > 1 ? ` (${windows} windows)` : ''}: `;
+              const shown = scores.map((s) => `${s.label} ${s.score.toFixed(5)}${ex.expect?.[s.label] !== undefined ? ` (expected ${ex.expect[s.label].toFixed(5)})` : ''}`).join(', ');
+              if (!ex.expect) {
+                li = item({ level: 'note', text: `${head}${shown}. No expected scores.` });
+              } else {
+                compared++;
+                const bad = res.missing.length > 0 || res.maxDiff! > TOLERANCE;
+                if (bad) failed++;
+                li = item({
+                  level: bad ? 'error' : 'ok',
+                  text: res.missing.length
+                    ? `${head}the model has no label ${res.missing.map((l) => `"${l}"`).join(', ')}. Scores: ${shown}.`
+                    : `${head}${shown}${bad ? `, off by ${res.maxDiff!.toFixed(4)}.` : '.'}`,
+                });
+              }
+            } catch (e) {
+              failed++;
+              li = item({ level: 'error', text: `Example ${i + 1}: ${(e as Error).message}` });
+            }
+            list.append(li);
+          }
+          const n = errors() + failed;
+          if (n) finish('fail', problems(n) + (failed ? ` ${failed} example${failed > 1 ? 's' : ''} scored differently from what the file expects.` : ''));
+          else if (!compared) finish('unverified', 'No errors, but no example has expected scores to compare with.');
+          else finish('pass', `Passed: ${compared} example${compared > 1 ? 's' : ''} scored as expected, to within ${TOLERANCE}.`);
+          done();
+        },
+        onError(message) {
+          if (stale()) return;
+          meter.hidden = true;
+          status.textContent = '';
+          list.append(item({ level: 'error', text: message }));
+          finish('fail', problems(errors() + 1));
+          done();
+        },
+      });
+      classifier = c;
+    });
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const value = input.value.trim();
+    if (value) check(value);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
+  });
+
+  // /check#model=<address> checks it straight away.
+  const start = fromFragment(location.hash);
+  if (start) {
+    input.value = start.source;
+    check(start.source, start);
+  }
+</script>
+
+<style>
+  .intro { padding-block: 3rem 2rem; display: grid; gap: 0.4rem; }
+  .small { font-size: 0.85rem; }
+  .out { margin-top: 2.5rem; }
+  .summary { font-size: var(--step-1); font-weight: 700; }
+  .summary[data-result='fail'] { color: var(--accent); }
+  .summary[data-result='unverified'] { color: var(--ink-soft); }
+  .out .actions { margin-top: 0.75rem; }
+  .out .actions:has(> [hidden]:only-child) { display: none; }
+  .section-label { margin-top: 2rem; }
+  .source { font-size: 0.8rem; margin-top: 0.5rem; overflow-wrap: anywhere; }
+  .run-status { margin-top: 0.75rem; font-size: var(--step--1); }
+  .meter { margin-top: 0.5rem; height: 0.25rem; background: var(--paper-raised); border-radius: 999px; overflow: hidden; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+
+  .checks { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.4rem; font-size: var(--step--1); }
+  .checks :global(li) { padding-left: 1.5rem; position: relative; overflow-wrap: anywhere; }
+  .checks :global(li)::before { position: absolute; left: 0; font-weight: 700; }
+  .checks :global(li[data-level='ok'])::before { content: '✓'; color: var(--ink); }
+  .checks :global(li[data-level='error']) { color: var(--accent); }
+  .checks :global(li[data-level='error'])::before { content: '✗'; color: var(--accent); }
+  .checks :global(li[data-level='warn'])::before { content: '!'; color: var(--accent); left: 0.2rem; }
+  .checks :global(li[data-level='note']) { color: var(--ink-muted); }
+  .checks :global(li[data-level='note'])::before { content: '·'; color: var(--ink-muted); left: 0.2rem; }
+</style>

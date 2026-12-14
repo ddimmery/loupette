@@ -14,18 +14,26 @@ classifiers, or a base encoder with a small fine-tuned head in a
 - **A link.** `/run#model=owner/name` opens a Hugging Face text classifier
   straight to a text box. The configuration lives in the URL fragment,
   which browsers never send to a server.
-- **A repository.** Commit a [`loupette.json`](docs/loupette-json.md) next to your
-  code and share `/run#model=github.com/you/repo`. It names the base model,
+- **A gist or repository.** Put a [`loupette.json`](docs/loupette-json.md) in
+  a GitHub gist, or next to your code, and share
+  `/run#model=gist.github.com/you/<id>` or `/run#model=github.com/you/repo`.
+  A gist is enough to describe someone else's model on Hugging Face. It names the base model,
   the head weights, labels, text preprocessing, long-text windows, decision
   thresholds and reference examples.
-- **The form.** [`/new`](https://loupette.pages.dev/new) builds a manifest
-  from a few fields. It gives you a self-contained link (`/run#spec=…`) and
-  the `loupette.json` to commit.
+- **An AI assistant.** Porting a model (converting it, translating its
+  text cleanup, checking its scores) is work for a coding agent, so there is
+  no form. [`/new`](https://loupette.org/new) explains the steps and gives
+  a prompt that sends an agent to the guide; agents can also start at
+  [`/llms.txt`](https://loupette.org/llms.txt).
+
+[`/check`](https://loupette.org/check) checks a `loupette.json` by
+address (`/check#model=…`) or pasted: its fields, the files it names, and
+the examples' scores against their `expect` values. Loading errors on the
+run page link to it.
 
 | Parameter | Values                                                            | Default |
 | --------- | ----------------------------------------------------------------- | ------- |
-| `model`   | Hub ID, Hub or GitHub URL, `loupette.json` URL, or folder URL     | —       |
-| `spec`    | a manifest embedded in the link (made by `/new`)                  | —       |
+| `model`   | Hub ID, Hub, GitHub or gist URL, `loupette.json` URL, or folder URL | —     |
 | `name`    | display name                                                      | derived |
 | `device`  | `auto`, `webgpu`, `wasm`                                          | `auto`  |
 | `dtype`   | `auto`, `fp32`, `fp16`, `q8`, `q4`                                | manifest's, else `auto` |
@@ -50,7 +58,7 @@ is uploaded.
 
 The full report is embedded in the PNG as an `iTXt` chunk named
 `loupette-report`; a QR code links to `/verify#…` with the essentials (never
-the text) in the URL fragment. [`/verify`](https://loupette.pages.dev/verify)
+the text) in the URL fragment. [`/verify`](https://loupette.org/verify)
 opens either, checks the ID and the settings hash, hashes pasted text locally,
 and can rerun the model at the pinned commit to reproduce the scores. Hashes of
 short or guessable texts can be confirmed by guessing, so share a report of a
@@ -63,11 +71,11 @@ alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
 [examples/wizard-boxer](examples/wizard-boxer) is a worked example that
 ports an existing Python detector (Wizard Boxer v3), cleanup and windows
 included; open it at
-<https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v3>.
+<https://loupette.org/run#model=ddimmery/wizard-boxer-v3>.
 [examples/econ-ai-detector](examples/econ-ai-detector) ports the neural
 half of Paul Goldsmith-Pinkham's economics-paper detector, a plain
 text-classification model with no separate head; open it at
-<https://loupette.pages.dev/run#model=ddimmery/econ-ai-detector-v3>.
+<https://loupette.org/run#model=ddimmery/econ-ai-detector-v3>.
 
 ## Development
 
@@ -84,7 +92,8 @@ npm test         # unit tests (vitest)
 ## How it fits together
 
 ```
-src/lib/manifest.ts    loupette.json format: validation, link encoding
+src/lib/manifest.ts    loupette.json format: validation
+src/lib/check.ts       checks of a manifest, its files and its examples
 src/lib/source.ts      input (Hub ID, GitHub repo, URL) -> manifest
 src/lib/config.ts      configuration <-> URL fragment
 src/lib/recent.ts      recently used configurations (localStorage)
@@ -98,7 +107,9 @@ src/lib/report.ts      reports: hashes, /verify links, PNG metadata
 src/lib/report-image.ts draws a report as a PNG card (canvas, QR code)
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
-src/pages/new.astro    form that builds a manifest and link
+src/pages/new.astro    how to add a model, and a prompt for an agent
+src/pages/check.astro  checks a loupette.json and runs its examples
+src/pages/about.astro  about the project
 src/pages/verify.astro checks a report image or link
 tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/
@@ -122,7 +133,8 @@ scripts/build-sw.mjs   writes dist/sw.js (offline app shell)
 Static output on Cloudflare Pages. `.github/workflows/deploy.yml` builds on
 every push and pull request and deploys `main`. It needs a Pages project named
 `loupette` and two repository secrets: `CLOUDFLARE_API_TOKEN` (Pages: Edit)
-and `CLOUDFLARE_ACCOUNT_ID`.
+and `CLOUDFLARE_ACCOUNT_ID`. The site is served at <https://loupette.org>, a custom
+domain on that project.
 
 ## Type
 

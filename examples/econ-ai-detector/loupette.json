@@ -1,5 +1,5 @@
 {
-  "$schema": "https://loupette.pages.dev/loupette.schema.json",
+  "$schema": "https://loupette.org/loupette.schema.json",
   "name": "Econ AI Detector v3 (neural half, unofficial)",
   "description": "DistilRoBERTa-base fine-tuned to tell human economics working-paper prose from LLM-written prose. This is only the neural half of the v3 ensemble: the paper's flagging rule also needs a TF-IDF model that can't run here, so the thresholds below are necessary, not sufficient, for an upstream flag. Paste clean body prose, not front matter, tables or references.",
   "author": "Paul Goldsmith-Pinkham",

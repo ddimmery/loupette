@@ -1,8 +1,7 @@
 // A configuration is everything needed to open a model. It travels in the URL
-// fragment (`/run#model=…`), which browsers never send to the server:
-//   model=<source>  anything resolveSource() understands; re-read on each visit
-//   spec=<token>    a whole manifest embedded in the link (see encodeManifest)
-import { decodeManifest, DTYPES, encodeManifest, type Dtype, type Manifest } from './manifest';
+// fragment (`/run#model=…`), which browsers never send to the server. The
+// model is anything resolveSource() understands, re-read on each visit.
+import { DTYPES, type Dtype, type Manifest } from './manifest';
 import { isValidSource, normalizeSource } from './source';
 
 export { DTYPES, type Dtype };
@@ -11,9 +10,7 @@ export type Device = (typeof DEVICES)[number];
 
 export interface Config {
   /** A Hugging Face ID, model folder, GitHub repo or loupette.json URL. */
-  source?: string;
-  /** A manifest carried in the link itself. */
-  spec?: Manifest;
+  source: string;
   /** Optional display name. */
   name?: string;
   device: Device;
@@ -22,19 +19,18 @@ export interface Config {
 
 export const DEFAULTS = { device: 'auto', dtype: 'auto' } as const;
 
-export function normalize(input: Partial<Config>): Config {
-  const source = input.source ? normalizeSource(input.source) : undefined;
+export function normalize(input: Partial<Config> & { source: string }): Config {
+  const source = normalizeSource(input.source);
   const name = input.name?.trim() || undefined;
   const device = (DEVICES as readonly string[]).includes(input.device ?? '') ? input.device! : DEFAULTS.device;
   const dtype = (DTYPES as readonly string[]).includes(input.dtype ?? '') ? input.dtype! : DEFAULTS.dtype;
-  return input.spec ? { spec: input.spec, name, device, dtype } : { source, name, device, dtype };
+  return { source, name, device, dtype };
 }
 
 /** Serialize to a fragment string, omitting defaults so links stay short. */
 export function toFragment(c: Config): string {
   const p = new URLSearchParams();
-  if (c.spec) p.set('spec', encodeManifest(c.spec));
-  else if (c.source) p.set('model', c.source);
+  p.set('model', c.source);
   if (c.name) p.set('name', c.name);
   if (c.device !== DEFAULTS.device) p.set('device', c.device);
   if (c.dtype !== DEFAULTS.dtype) p.set('dtype', c.dtype);
@@ -43,14 +39,12 @@ export function toFragment(c: Config): string {
   return p.toString().replace(/%3A/gi, ':').replace(/%2F/gi, '/');
 }
 
-/** Parse a fragment. Throws ManifestError for a damaged embedded manifest. */
+/** Parse a fragment; null if it names no model. */
 export function fromFragment(hash: string): Config | null {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
-  const spec = p.get('spec');
   const source = p.get('model')?.trim();
-  if (!spec && !(source && isValidSource(source))) return null;
+  if (!source || !isValidSource(source)) return null;
   return normalize({
-    spec: spec ? decodeManifest(spec) : undefined,
     source,
     name: p.get('name') ?? undefined,
     device: (p.get('device') ?? undefined) as Device | undefined,
@@ -64,9 +58,9 @@ export function runUrl(c: Config, origin = location.origin): string {
 
 /** A short label for the model: its own name, else the last part of its address. */
 export function displayName(c: Config, m?: Manifest): string {
-  const name = c.name ?? m?.name ?? c.spec?.name;
+  const name = c.name ?? m?.name;
   if (name) return name;
-  const ref = c.source ?? c.spec?.model ?? '';
+  const ref = c.source;
   try {
     const u = new URL(ref);
     const parts = u.pathname.split('/').filter(Boolean).filter((p) => p !== 'loupette.json');
@@ -79,5 +73,5 @@ export function displayName(c: Config, m?: Manifest): string {
 
 /** Identity for de-duplicating recents: same model and setup. */
 export function configKey(c: Config): string {
-  return `${c.spec ? encodeManifest(c.spec) : c.source}|${c.device}|${c.dtype}`;
+  return `${c.source}|${c.device}|${c.dtype}`;
 }
