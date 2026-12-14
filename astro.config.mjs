@@ -14,7 +14,7 @@ function commit() {
 }
 
 export default defineConfig({
-  site: 'https://loupette.pages.dev',
+  site: 'https://loupette.org',
   output: 'static',
   // /run rather than /run/: links read cleaner and Cloudflare Pages serves
   // run.html at /run without a redirect.

@@ -58,12 +58,7 @@ import Base from '../layouts/Base.astro';
 
   <section class="port">
     <h2>A model that won't open?</h2>
-    <p class="muted">
-      Most classifiers need converting, a description of how they clean and split text, or both. Ask an AI coding
-      assistant to do it, for example:
-    </p>
-    <pre class="port__prompt mono">Read https://loupette.pages.dev/llms.txt, then make &lt;the model's Hugging Face or GitHub address&gt; run in Loupette, matching its original scores, and give me the link.</pre>
-    <p class="muted">An assistant can write the <code>loupette.json</code> to a gist, so nothing needs re-uploading when the model is already on Hugging Face, and test it at <a href="/check">/check</a>.</p>
+    <p class="muted">Most classifiers need converting and a short description first. <a href="/new">Here's how to add one</a>.</p>
   </section>
 
   <section id="recent" class="recent" hidden>
@@ -160,10 +155,6 @@ import Base from '../layouts/Base.astro';
   .error { margin-top: 1rem; color: var(--accent); font-size: var(--step--1); }
 
   .port { margin-top: 3rem; display: grid; gap: 0.5rem; }
-  .port__prompt {
-    margin: 0; padding: 0.75rem 1rem; white-space: pre-wrap; font-size: 0.8rem;
-    background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--radius);
-  }
 
   .recent { margin-top: 3rem; }
   .recent ul { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--rule); }

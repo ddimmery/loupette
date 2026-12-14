@@ -22,10 +22,11 @@ classifiers, or a base encoder with a small fine-tuned head in a
   thresholds and reference examples.
 - **An AI assistant.** Porting a model (converting it, translating its
   text cleanup, checking its scores) is work for a coding agent, so there is
-  no form. Point one at [`/llms.txt`](https://loupette.pages.dev/llms.txt)
-  and the model's address; the home page shows a prompt to copy.
+  no form. [`/new`](https://loupette.org/new) explains the steps and gives
+  a prompt that sends an agent to the guide; agents can also start at
+  [`/llms.txt`](https://loupette.org/llms.txt).
 
-[`/check`](https://loupette.pages.dev/check) checks a `loupette.json` by
+[`/check`](https://loupette.org/check) checks a `loupette.json` by
 address (`/check#model=…`) or pasted: its fields, the files it names, and
 the examples' scores against their `expect` values. Loading errors on the
 run page link to it.
@@ -57,7 +58,7 @@ is uploaded.
 
 The full report is embedded in the PNG as an `iTXt` chunk named
 `loupette-report`; a QR code links to `/verify#…` with the essentials (never
-the text) in the URL fragment. [`/verify`](https://loupette.pages.dev/verify)
+the text) in the URL fragment. [`/verify`](https://loupette.org/verify)
 opens either, checks the ID and the settings hash, hashes pasted text locally,
 and can rerun the model at the pinned commit to reproduce the scores. Hashes of
 short or guessable texts can be confirmed by guessing, so share a report of a
@@ -70,11 +71,11 @@ alike; the site serves it at `/docs/loupette-json.md`, with a JSON Schema at
 [examples/wizard-boxer](examples/wizard-boxer) is a worked example that
 ports an existing Python detector (Wizard Boxer v3), cleanup and windows
 included; open it at
-<https://loupette.pages.dev/run#model=ddimmery/wizard-boxer-v3>.
+<https://loupette.org/run#model=ddimmery/wizard-boxer-v3>.
 [examples/econ-ai-detector](examples/econ-ai-detector) ports the neural
 half of Paul Goldsmith-Pinkham's economics-paper detector, a plain
 text-classification model with no separate head; open it at
-<https://loupette.pages.dev/run#model=ddimmery/econ-ai-detector-v3>.
+<https://loupette.org/run#model=ddimmery/econ-ai-detector-v3>.
 
 ## Development
 
@@ -106,7 +107,9 @@ src/lib/report.ts      reports: hashes, /verify links, PNG metadata
 src/lib/report-image.ts draws a report as a PNG card (canvas, QR code)
 src/pages/index.astro  home: open a model, recents
 src/pages/run.astro    the classifier view shared links land on
+src/pages/new.astro    how to add a model, and a prompt for an agent
 src/pages/check.astro  checks a loupette.json and runs its examples
+src/pages/about.astro  about the project
 src/pages/verify.astro checks a report image or link
 tools/export.py        fine-tuned PyTorch checkpoint -> ONNX + head
 scripts/copy-ort.mjs   self-hosts ONNX Runtime wasm under public/ort/
@@ -130,7 +133,8 @@ scripts/build-sw.mjs   writes dist/sw.js (offline app shell)
 Static output on Cloudflare Pages. `.github/workflows/deploy.yml` builds on
 every push and pull request and deploys `main`. It needs a Pages project named
 `loupette` and two repository secrets: `CLOUDFLARE_API_TOKEN` (Pages: Edit)
-and `CLOUDFLARE_ACCOUNT_ID`.
+and `CLOUDFLARE_ACCOUNT_ID`. The site is served at <https://loupette.org>, a custom
+domain on that project.
 
 ## Type
 

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://loupette.pages.dev/loupette.schema.json",
+  "$id": "https://loupette.org/loupette.schema.json",
   "title": "loupette.json",
-  "description": "Describes how Loupette runs a text classifier in the browser. Guide: https://loupette.pages.dev/docs/loupette-json.md",
+  "description": "Describes how Loupette runs a text classifier in the browser. Guide: https://loupette.org/docs/loupette-json.md",
   "type": "object",
   "additionalProperties": false,
   "properties": {

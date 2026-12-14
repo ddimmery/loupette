@@ -1,18 +1,18 @@
 # How to write a loupette.json
 
-A `loupette.json` tells [Loupette](https://loupette.pages.dev) how to run a
+A `loupette.json` tells [Loupette](https://loupette.org) how to run a
 text classifier in the browser: which ONNX model to load, an optional small
 head to apply on top, how to clean text first, and how to show the scores.
 Put it in a GitHub gist, a GitHub repository or a Hugging Face model repo,
-and anyone can open the model at `https://loupette.pages.dev/run#model=<address>`.
+and anyone can open the model at `https://loupette.org/run#model=<address>`.
 
 This page is written for both people and AI agents. Follow the procedure
 in order. Everything you need is on this page.
 
-- Checker: `https://loupette.pages.dev/check#model=<address>` validates the
+- Checker: `https://loupette.org/check#model=<address>` validates the
   file, finds the files it names, and runs its examples (Step 13).
-- JSON Schema: <https://loupette.pages.dev/loupette.schema.json>. Add
-  `"$schema": "https://loupette.pages.dev/loupette.schema.json"` to the file
+- JSON Schema: <https://loupette.org/loupette.schema.json>. Add
+  `"$schema": "https://loupette.org/loupette.schema.json"` to the file
   to get validation in editors.
 - Source of truth for parsing: `src/lib/manifest.ts` in
   <https://github.com/ddimmery/loupette>
@@ -375,7 +375,7 @@ Then put `loupette.json` where a browser can read it:
 - **Any other file:** `#model=https://host/path/to/file.json`, from a host
   that sends CORS headers.
 
-The full link is `https://loupette.pages.dev/run#model=<that>`.
+The full link is `https://loupette.org/run#model=<that>`.
 
 Relative URLs in `model` and `head` resolve against the `loupette.json`'s
 own URL. A relative `model` must start with `./` or `../`; without that, a
@@ -384,9 +384,9 @@ value like `owner/name` is read as a Hugging Face ID. For
 
 ### Step 13. Verify
 
-Open `https://loupette.pages.dev/check#model=<address>`, with the same
+Open `https://loupette.org/check#model=<address>`, with the same
 address as in Step 12 (or paste the file's contents into the box on
-<https://loupette.pages.dev/check>). It checks, in order:
+<https://loupette.org/check>). It checks, in order:
 
 1. the file: JSON syntax, unknown or ill-formed fields, labels that don't
    line up with `decision` or `expect`, and missing reference scores;
@@ -448,7 +448,7 @@ A Kind A classifier with a name and a verdict:
 
 ```json
 {
-  "$schema": "https://loupette.pages.dev/loupette.schema.json",
+  "$schema": "https://loupette.org/loupette.schema.json",
   "name": "Toxicity",
   "model": "Xenova/toxic-bert",
   "decision": { "label": "toxic", "threshold": 0.5 }
@@ -459,7 +459,7 @@ A Kind B frozen-encoder head with CLS pooling and a two-layer head:
 
 ```json
 {
-  "$schema": "https://loupette.pages.dev/loupette.schema.json",
+  "$schema": "https://loupette.org/loupette.schema.json",
   "name": "Topic classifier",
   "model": "you/roberta-base-features",
   "head": {
@@ -481,7 +481,7 @@ weights on Hugging Face:
 
 ```json
 {
-  "$schema": "https://loupette.pages.dev/loupette.schema.json",
+  "$schema": "https://loupette.org/loupette.schema.json",
   "name": "Wizard Boxer v3",
   "description": "Open AI-text detector (v0.3.1): ModernBERT-base fine-tuned on human and AI-mirrored text, with PDF cleanup and hard-negative mining. Trained on English passages of 50+ words.",
   "author": "Benjamin Recht",

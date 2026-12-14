@@ -1,0 +1,78 @@
+---
+import Base from '../layouts/Base.astro';
+
+const guide = 'https://github.com/ddimmery/loupette/blob/main/docs/loupette-json.md';
+const prompt = `Read ${guide}, then make <the model's Hugging Face or GitHub address> run in Loupette, matching its original scores, and give me the link.`;
+---
+<Base title="Add a model · Loupette" description="How to make a text classifier run in Loupette: an ONNX model online, a public loupette.json, and a link.">
+  <section class="intro">
+    <h1>Add a model.</h1>
+    <p class="muted">Any text classifier can run in Loupette once three things are in place.</p>
+  </section>
+
+  <ol class="steps">
+    <li>
+      <h2>Put the model online as ONNX</h2>
+      <p>
+        On Hugging Face, or any host that allows cross-origin requests. A PyTorch checkpoint can be converted with{' '}
+        <a href="https://github.com/ddimmery/loupette/blob/main/tools/export.py"><code>tools/export.py</code></a>. Many models on
+        Hugging Face already have an ONNX copy.
+      </p>
+    </li>
+    <li>
+      <h2>Describe it in a public <code>loupette.json</code></h2>
+      <p>
+        Where the model is, its labels, and how to run it as it was trained: how text is cleaned, how long texts are
+        split, the decision thresholds, and examples with the scores the original gives them. A GitHub gist is enough.
+      </p>
+    </li>
+    <li>
+      <h2>Open the link</h2>
+      <p>
+        <code class="link">loupette.org/run#model=&lt;where the loupette.json is&gt;</code>. Anyone with the link can use the
+        model, and their text stays on their device. <a href="/check">Check the file</a> first to confirm the scores match.
+      </p>
+    </li>
+  </ol>
+
+  <section class="agent">
+    <h2>Let an AI assistant do it</h2>
+    <p class="muted">
+      Writing the file means reading the model's training code closely, which coding assistants do well. The{' '}
+      <a href={guide}>guide on GitHub</a> is written for them. Give yours this:
+    </p>
+    <pre id="prompt" class="prompt mono">{prompt}</pre>
+    <div class="actions">
+      <button id="copy" class="button button--quiet" type="button">Copy</button>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const copy = document.getElementById('copy')!;
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('prompt')!.textContent!);
+      copy.textContent = 'Copied';
+    } catch {
+      copy.textContent = 'Select and copy the text';
+    }
+    setTimeout(() => (copy.textContent = 'Copy'), 2000);
+  });
+</script>
+
+<style>
+  .intro { padding-block: 3rem 1.5rem; display: grid; gap: 0.4rem; }
+  .steps { margin: 0; padding-left: 1.4rem; display: grid; gap: 1.5rem; max-width: 40rem; }
+  .steps li::marker { font-weight: 700; color: var(--accent); }
+  .steps h2 { font-size: var(--step-0); text-transform: none; letter-spacing: 0; color: var(--ink); margin-bottom: 0.3rem; }
+  .steps p { margin: 0; }
+  .link { overflow-wrap: anywhere; }
+  .agent { margin-top: 3rem; display: grid; gap: 0.5rem; }
+  .agent p { margin: 0; }
+  .prompt {
+    margin: 0.25rem 0 0; padding: 0.75rem 1rem; white-space: pre-wrap; font-size: 0.8rem;
+    background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--radius);
+  }
+  .agent .actions { margin-top: 0.25rem; }
+</style>
