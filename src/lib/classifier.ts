@@ -1,6 +1,7 @@
 // Page-side handle on the inference worker.
 import type { Dtype, Manifest } from './manifest';
 import type { Classified, FromWorker, ToWorker } from './protocol';
+import { SCORING } from './scoring';
 
 export type Ready = Omit<Extract<FromWorker, { type: 'ready' }>, 'type'>;
 
@@ -15,7 +16,7 @@ export class Classifier {
   private pending = new Map<number, { resolve(c: Classified): void; reject(e: Error): void }>();
   private nextId = 1;
 
-  constructor(manifest: Manifest, device: 'auto' | 'webgpu' | 'wasm', dtype: Dtype, h: Handlers) {
+  constructor(manifest: Manifest, device: 'auto' | 'webgpu' | 'wasm', dtype: Dtype, h: Handlers, scoring = SCORING) {
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data;
       if (m.type === 'progress') h.onProgress(m.stage, m.loaded, m.total);
@@ -30,7 +31,7 @@ export class Classifier {
       }
     };
     this.worker.onerror = (e) => h.onError(e.message || 'The model worker failed to start.');
-    this.send({ type: 'load', manifest, device, dtype });
+    this.send({ type: 'load', manifest, device, dtype, scoring });
   }
 
   terminate(): void {

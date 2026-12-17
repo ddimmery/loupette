@@ -20,7 +20,9 @@ import { activate, applyLayers, loadLayers, pickLayers, pool, type LoadedLayer }
 import { isHubId, type Dtype, type Manifest, type Output } from './manifest';
 import type { Check, Classified, FromWorker, ToWorker } from './protocol';
 import { SafetensorsFile, type Tensor } from './safetensors';
+import { SCORING_CUTS_CLOSING_TOKENS } from './scoring';
 import { aggregate, focusLabel, preprocess, windows } from './text';
+import { closingTokens, keepClosingTokens } from './tokens';
 
 declare const self: DedicatedWorkerGlobalScope;
 const post = (m: FromWorker) => self.postMessage(m);
@@ -143,11 +145,13 @@ interface Loaded {
   output: Output;
   head?: { pooling: 'mean' | 'cls'; layers: LoadedLayer[]; hidden: number };
   maxLength?: number;
+  /** Special tokens to keep at the end of a truncated text. */
+  closing: number[];
 }
 
 let loaded: Loaded | null = null;
 
-async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm', dtypeChoice: Dtype): Promise<void> {
+async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm', dtypeChoice: Dtype, scoring: number): Promise<void> {
   const webgpu = deviceChoice === 'wasm' ? false : await hasWebGPU();
   if (deviceChoice === 'webgpu' && !webgpu) throw new Error('WebGPU is not available in this browser.');
   await loadRuntime(webgpu);
@@ -211,7 +215,9 @@ async function load(manifest: Manifest, deviceChoice: 'auto' | 'webgpu' | 'wasm'
     }
   }
 
-  loaded = { manifest, tokenizer, model, labels, output, head, maxLength: manifest.max_length };
+  // Deprecated: version 1 left truncated texts without their closing tokens.
+  const closing = scoring === SCORING_CUTS_CLOSING_TOKENS ? [] : closingTokens(tokenizer);
+  loaded = { manifest, tokenizer, model, labels, output, head, maxLength: manifest.max_length, closing };
 
   // Warm up so the first real request is not slowed by shader compilation, and
   // check the examples' reference scores, if the manifest has any.
@@ -234,6 +240,7 @@ const BATCH = 8;
 async function scoreBatch(texts: string[]): Promise<number[][]> {
   const L = loaded!;
   const enc = L.tokenizer(texts, { padding: true, truncation: true, max_length: L.maxLength });
+  keepClosingTokens(enc, L.closing);
   const out = (await L.model(enc)) as Record<string, HFTensor>;
   if (!L.head) {
     const logits = out.logits;
@@ -269,7 +276,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const msg = e.data;
   if (msg.type === 'load') {
     try {
-      await load(msg.manifest, msg.device, msg.dtype);
+      await load(msg.manifest, msg.device, msg.dtype, msg.scoring);
     } catch (err) {
       post({ type: 'error', message: describe(err) });
     }

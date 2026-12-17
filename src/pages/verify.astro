@@ -47,8 +47,9 @@ import Base from '../layouts/Base.astro';
   import { Classifier } from '../lib/classifier';
   import { parseManifest, type Manifest } from '../lib/manifest';
   import { modelCommit, pinManifest } from '../lib/pin';
-  import { checkReport, fromLinkToken, isLinkToken, groupHex, parseReport, PNG_KEYWORD, readPngText, settingsHash, settingsOf, sha256Hex, type Report } from '../lib/report';
+  import { checkReport, fromLinkToken, isLinkToken, groupHex, parseReport, PNG_KEYWORD, readPngText, scoringOf, settingsHash, settingsOf, sha256Hex, type Report } from '../lib/report';
   import { deviceName, formatDate } from '../lib/report-image';
+  import { SCORING } from '../lib/scoring';
   import { resolveSource } from '../lib/source';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -201,6 +202,17 @@ import Base from '../layouts/Base.astro';
       }
     }
     if (s.unpinned.length) checks.append(check(null, 'Some model files were not pinned to a version, so they may have changed since.'));
+    if (scoringOf(r) < SCORING) {
+      checks.append(
+        check(
+          null,
+          'This report was made with an older way of scoring, which could give wrong scores to text over the model’s token limit. ' +
+            'Reproducing it uses the same scoring, so it can confirm what Loupette reported, but not that the scores were right.',
+        ),
+      );
+    } else if (scoringOf(r) > SCORING) {
+      checks.append(check(null, 'This report was made with a newer version of Loupette than this page. Reload the page to reproduce its scores.'));
+    }
 
     const text = $<HTMLTextAreaElement>('text');
     if (r.text.content != null) text.value = r.text.content;
@@ -223,7 +235,7 @@ import Base from '../layouts/Base.astro';
         ? `This is the text the report was made from${rep.text.content != null ? ' (included in the image)' : ''}.`
         : `This text does not match the report. Its SHA-256 is ${groupHex(h.slice(0, 16))}…`;
     }
-    $<HTMLButtonElement>('reproduce').disabled = !(textOk && manifest);
+    $<HTMLButtonElement>('reproduce').disabled = !(textOk && manifest && scoringOf(rep) <= SCORING);
   }
   $('text').addEventListener('input', checkText);
 
@@ -278,7 +290,7 @@ import Base from '../layouts/Base.astro';
         out.textContent = message;
         button.disabled = false;
       },
-    });
+    }, scoringOf(r));
   });
 </script>
 

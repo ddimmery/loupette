@@ -5,6 +5,7 @@
 import { compact, fromBase64Url, toBase64Url, type Manifest } from './manifest';
 import type { Pins } from './pin';
 import type { Score } from './protocol';
+import { SCORING } from './scoring';
 import type { Verdict } from './text';
 
 declare const __LOUPETTE_COMMIT__: string | undefined;
@@ -28,6 +29,8 @@ export interface Settings {
   /** Precision used: fp32, fp16, q8, q4, or `default` (the runtime's choice for the device). */
   dtype: string;
   runtime: Runtime;
+  /** Scoring version (see scoring.ts). Absent in version 1 reports, which predate it. */
+  scoring?: number;
 }
 
 export interface Report {
@@ -56,6 +59,9 @@ export interface Report {
   id: string;
 }
 
+/** The scoring version a report's scores were made with. */
+export const scoringOf = (r: Report) => r.settings.scoring ?? 1;
+
 /** JSON with object keys sorted at every level, so equal values hash equally. */
 export function canonicalJson(v: unknown): string {
   return JSON.stringify(v, (_, x) =>
@@ -72,8 +78,8 @@ export async function sha256Hex(data: string | Uint8Array): Promise<string> {
 }
 
 export function settingsOf(manifest: Manifest, s: Omit<Settings, 'manifest'>): Settings {
-  const { pins, unpinned, device, dtype, runtime } = s;
-  return { manifest: compact(manifest), pins, unpinned: [...unpinned].sort(), device, dtype, runtime };
+  const { pins, unpinned, device, dtype, runtime, scoring } = s;
+  return { manifest: compact(manifest), pins, unpinned: [...unpinned].sort(), device, dtype, runtime, scoring };
 }
 
 export function settingsHash(s: Settings): Promise<string> {
@@ -106,7 +112,7 @@ export interface ReportInput {
 }
 
 export async function makeReport(i: ReportInput): Promise<Report> {
-  const settings = settingsOf(i.manifest, { pins: i.pins, unpinned: i.unpinned, device: i.device, dtype: i.dtype, runtime: i.runtime });
+  const settings = settingsOf(i.manifest, { pins: i.pins, unpinned: i.unpinned, device: i.device, dtype: i.dtype, runtime: i.runtime, scoring: SCORING });
   const v = i.verdict;
   const r: Omit<Report, 'id'> = {
     v: 1,
@@ -135,7 +141,8 @@ export async function checkReport(r: Report): Promise<{ id: boolean; settings: b
 // ---- Links: the essentials, short enough for a QR code. Never the text or the manifest.
 // A /verify link is plain fragment parameters, mostly URL-safe as they are:
 //   a=<app> m=<model source> p=<repo@rev>~<commit> u=<unpinned> d=<device>
-//   t=<dtype> rt=<transformers.js>~<ort> s=<settings hash> h=<text hash>
+//   t=<dtype> rt=<transformers.js>~<ort> e=<scoring version, if not 1>
+//   s=<settings hash> h=<text hash>
 //   l=<chars> w=<windows> sc=<label>~<score> vl,vt,vp,vo=<verdict>
 //   at=<created> i=<report id>
 // Hashes and commits are base64url bytes: a third shorter than hex.
@@ -163,6 +170,7 @@ export function linkToken(r: Report, max = 900): string | null {
   q.set('d', s.device);
   q.set('t', s.dtype);
   q.set('rt', `${s.runtime.transformers}~${s.runtime.ort}`);
+  if (s.scoring !== undefined) q.set('e', String(s.scoring));
   q.set('s', hexToB64(r.settings_sha256));
   q.set('h', hexToB64(r.text.sha256));
   q.set('l', String(r.text.chars));
@@ -204,6 +212,8 @@ export function fromLinkToken(hash: string): Report {
       return Number.isFinite(Number(score)) && score !== '' ? { label, score: Number(score) } : fail();
     });
     if (!scores.length) fail();
+    const scoring = q.get('e');
+    if (scoring !== null && !/^[1-9]\d{0,5}$/.test(scoring)) fail();
     const model = q.get('m');
     return {
       v: 1,
@@ -219,6 +229,7 @@ export function fromLinkToken(hash: string): Report {
         device: device as Settings['device'],
         dtype: need('t'),
         runtime: { transformers, ort },
+        ...(scoring !== null && { scoring: Number(scoring) }),
       },
       settings_sha256: hex('s'),
       text: { sha256: hex('h'), chars: num('l'), windows: num('w') },
@@ -244,6 +255,8 @@ export function parseReport(json: string): Report {
   if (!r || r.v !== 1 || !r.settings || typeof r.settings_sha256 !== 'string' || !r.text || !Array.isArray(r.scores)) {
     throw new Error('This is not a Loupette report.');
   }
+  const { scoring } = r.settings;
+  if (scoring !== undefined && !(Number.isInteger(scoring) && scoring > 0)) throw new Error('This report is damaged.');
   return r as Report;
 }
 

@@ -15,9 +15,13 @@ import {
   PNG_KEYWORD,
   readPngText,
   reportId,
+  scoringOf,
+  settingsHash,
+  settingsOf,
   sha256Hex,
   type ReportInput,
 } from '../src/lib/report';
+import { SCORING } from '../src/lib/scoring';
 
 const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupette.json', import.meta.url), 'utf8'));
 const econAi = JSON.parse(readFileSync(new URL('../examples/econ-ai-detector/loupette.json', import.meta.url), 'utf8'));
@@ -124,6 +128,38 @@ describe('reports', () => {
   it('leaves embedded models out of links', async () => {
     const r = await makeReport(input({ config: 'spec=' + 'x'.repeat(5000) }));
     expect(fromLinkToken(linkToken(r)!).config).toBe('');
+  });
+});
+
+describe('scoring versions', () => {
+  // Made by Loupette before reports recorded a scoring version.
+  const old = JSON.parse(readFileSync(new URL('./report-v1.json', import.meta.url), 'utf8'));
+
+  it('reads reports without one as version 1', async () => {
+    const image = parseReport(JSON.stringify(old.report));
+    expect(scoringOf(image)).toBe(1);
+    expect(await checkReport(image)).toEqual({ id: true, settings: true });
+    expect(linkToken(image)).toBe(old.link);
+    const link = fromLinkToken(old.link);
+    expect(scoringOf(link)).toBe(1);
+    expect(await checkReport(link)).toEqual({ id: true, settings: null });
+    // /verify compares a link's hash with the model description it finds today.
+    expect(await settingsHash(settingsOf(parseManifest(old.report.settings.manifest), link.settings))).toBe(old.report.settings_sha256);
+  });
+
+  it('records the current version in images and links', async () => {
+    const r = await makeReport(input());
+    expect(scoringOf(parseReport(JSON.stringify(r)))).toBe(SCORING);
+    const link = fromLinkToken(linkToken(r)!);
+    expect(scoringOf(link)).toBe(SCORING);
+    expect(await settingsHash(settingsOf(parseManifest(econAi), link.settings))).toBe(r.settings_sha256);
+  });
+
+  it('notices a changed version, and rejects a malformed one', async () => {
+    const r = await makeReport(input());
+    expect(await checkReport({ ...r, settings: { ...r.settings, scoring: undefined } })).toMatchObject({ settings: false });
+    expect(() => parseReport(JSON.stringify({ ...r, settings: { ...r.settings, scoring: '2' } }))).toThrow(/damaged/);
+    for (const e of ['0', '-1', '1.5', 'x', '']) expect(() => fromLinkToken(linkToken(r)!.replace(/&e=2/, `&e=${e}`))).toThrow(/damaged/);
   });
 });
 

@@ -186,7 +186,9 @@ Rules:
 Set it to the `max_length` used in training (look for
 `tokenizer(..., truncation=True, max_length=...)`). Otherwise the
 tokenizer's own limit is used, which can be much longer than the model was
-trained on (8192 for ModernBERT).
+trained on (8192 for ModernBERT). Longer text is cut to this many tokens,
+keeping the tokenizer's closing special tokens (`[SEP]`, `</s>`), as Python
+`transformers` does.
 
 ### Step 7. Text cleanup (`preprocess`)
 
@@ -282,7 +284,7 @@ text = re.sub(r"\s+", " ", text).strip()
 
 If the reference code splits long texts into chunks of words and combines
 the scores, describe it; otherwise leave `window` out (text past
-`max_length` tokens is then cut off).
+`max_length` tokens is then cut off, as in Step 6).
 
 ```json
 "window": { "words": 300, "stride": 250, "min_tail": 80, "aggregate": "second" }

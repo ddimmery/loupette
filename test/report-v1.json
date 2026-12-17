@@ -1,0 +1,47 @@
+{
+ "report": {
+  "v": 1,
+  "app": "dev",
+  "config": "model=o/n",
+  "name": "Old report",
+  "settings": {
+   "manifest": {
+    "model": "o/n",
+    "labels": [
+     "Human",
+     "AI"
+    ],
+    "max_length": 512
+   },
+   "pins": {
+    "o/n@main": "d97b8c5f23f93b955acca6cc2873747a340494fc"
+   },
+   "unpinned": [],
+   "device": "webgpu",
+   "dtype": "fp32",
+   "runtime": {
+    "transformers": "4.3.2",
+    "ort": "1.24.1"
+   }
+  },
+  "settings_sha256": "db89595d5ac5a5ce347ff707ecc23f707e151b5c9c02dc28806cabaa84e8166f",
+  "text": {
+   "sha256": "35909b7a2978b0e5c32dc1974724edfc3c1eb6e12d6380da9c4720379c7bf256",
+   "chars": 26,
+   "windows": 1
+  },
+  "scores": [
+   {
+    "label": "Human",
+    "score": 0.00012
+   },
+   {
+    "label": "AI",
+    "score": 0.99988
+   }
+  ],
+  "created": "2026-12-10T14:32:05Z",
+  "id": "f5e688030122d84a"
+ },
+ "link": "a=dev&m=o/n&p=o/n@main~2XuMXyP5O5VazKbMKHN0ejQElPw&d=webgpu&t=fp32&rt=4.3.2~1.24.1&s=24lZXVrFpc40f_cH7MI_cH4VG1ycAtwogGyrqoToFm8&h=NZCbeil4sOXDLcGXRyTt_DwetuEtY4DanEcgN5x78lY&l=26&w=1&sc=Human~0.00012&sc=AI~0.99988&at=2026-12-10T14:32:05Z&i=9eaIAwEi2Eo"
+}
