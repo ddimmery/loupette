@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { PreTrainedTokenizer } from '@huggingface/transformers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromFragment, toFragment } from '../src/lib/config';
 import { activate, applyLayers, pickLayers, pool } from '../src/lib/head';
@@ -6,6 +7,7 @@ import { compact, parseManifest } from '../src/lib/manifest';
 import { SafetensorsFile } from '../src/lib/safetensors';
 import { configUrl, plan, resolveSource } from '../src/lib/source';
 import { aggregate, decide, focusLabel, preprocess, windows } from '../src/lib/text';
+import { closingTokens, keepClosingTokens } from '../src/lib/tokens';
 
 const wizard = JSON.parse(readFileSync(new URL('../examples/wizard-boxer/loupette.json', import.meta.url), 'utf8'));
 const econAi = JSON.parse(readFileSync(new URL('../examples/econ-ai-detector/loupette.json', import.meta.url), 'utf8'));
@@ -250,4 +252,23 @@ describe('tokenizer normalizers', () => {
     expect(() => parseManifest({ model: 'o/n', preprocess: [{ type: 'Lowercse' }] })).toThrow(/needs a "type"/);
     expect(() => parseManifest({ model: 'o/n', preprocess: [{ type: 'Replace', pattern: {}, content: '' }] })).toThrow(/String" or "Regex/);
   });
+});
+
+describe('truncation', () => {
+  // Tokenizers and token IDs generated with Python transformers: one batch of
+  // texts over, at and under the limit.
+  const vectors = JSON.parse(readFileSync(new URL('./truncation.json', import.meta.url), 'utf8'));
+  const closing: Record<string, number[]> = { 'two closing tokens': [3, 4], 'opening token only': [], 'no special tokens': [] };
+
+  for (const [name, c] of Object.entries<{ tokenizer: object; config: object; input_ids: number[][]; attention_mask: number[][] }>(vectors.cases)) {
+    it(`matches Python transformers: ${name}`, () => {
+      const tokenizer = new PreTrainedTokenizer(c.tokenizer, c.config);
+      expect(closingTokens(tokenizer)).toEqual(closing[name] ?? [3]);
+      const enc = tokenizer(vectors.texts, { padding: true, truncation: true, max_length: vectors.max_length });
+      keepClosingTokens(enc, closingTokens(tokenizer));
+      const rows = (t: { tolist(): bigint[][] }) => t.tolist().map((r) => r.map(Number));
+      expect(rows(enc.input_ids)).toEqual(c.input_ids);
+      expect(rows(enc.attention_mask)).toEqual(c.attention_mask);
+    });
+  }
 });

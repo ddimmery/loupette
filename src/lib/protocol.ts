@@ -20,7 +20,7 @@ export interface Check {
 }
 
 export type ToWorker =
-  | { type: 'load'; manifest: Manifest; device: 'auto' | 'webgpu' | 'wasm'; dtype: Dtype }
+  | { type: 'load'; manifest: Manifest; device: 'auto' | 'webgpu' | 'wasm'; dtype: Dtype; scoring: number }
   | { type: 'classify'; id: number; text: string };
 
 export type FromWorker =

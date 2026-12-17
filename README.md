@@ -50,7 +50,7 @@ is uploaded.
   only if you tick **Include text**.
 - **Settings SHA-256**: the hash of everything else that decides the scores:
   the manifest, the Hugging Face commit each file was loaded from, the device,
-  the precision and the runtime versions. Branches like `main` are resolved to
+  the precision, the runtime versions and the scoring version. Branches like `main` are resolved to
   commits before loading (one request to the Hugging Face API, carrying only
   the repository name), so the reported commit is the one that ran.
 - **Report ID**: 16 hex digits of a hash over both hashes, the scores, the time
@@ -63,6 +63,10 @@ opens either, checks the ID and the settings hash, hashes pasted text locally,
 and can rerun the model at the pinned commit to reproduce the scores. Hashes of
 short or guessable texts can be confirmed by guessing, so share a report of a
 private text only with people who may know it.
+
+The scoring version (`src/lib/scoring.ts`) goes up when a change to Loupette
+gives different scores for the same model and text. `/verify` reproduces a
+report with the version it was made with, so older reports keep working.
 
 [docs/loupette-json.md](docs/loupette-json.md) is a step-by-step guide to
 writing `loupette.json`, written to be followed by people and AI assistants
@@ -100,6 +104,8 @@ src/lib/recent.ts      recently used configurations (localStorage)
 src/lib/worker.ts      encoder/classifier in a Web Worker
 src/lib/head.ts        pooling and linear head, run on the CPU
 src/lib/safetensors.ts reads named tensors with HTTP range requests
+src/lib/tokens.ts      truncation that keeps closing special tokens
+src/lib/scoring.ts     scoring versions, for reproducing older reports
 src/lib/text.ts        preprocessing, windows, aggregation, verdicts
 src/lib/classifier.ts  page-side handle on the worker
 src/lib/pin.ts         Hugging Face branches -> commits, for loading and reports
